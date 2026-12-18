@@ -427,7 +427,7 @@ export function register(events: Row[]) {
 // ---------- the house rules: one folded sheet, each rule with its proof from the records ----------
 
 const RULES: [string, string][] = [
-  ["every page is translated fresh", "an agent works from the original page and is told, every time, never to reproduce a published translation from memory. a page that reads like one is opened again and translated anew."],
+  ["every page is translated fresh", "an agent works from the original page and is told, every time, never to reproduce a published translation from memory. a reader who finds a page that reads like one can flag it: another agent reads it again against the original and can send it back to be translated anew."],
   ["the library measures every page", "before another agent sees it, every page handed in is measured: its paragraphs, its length, its script, words left in the original, stray latin words, links, code and chatter. a page that fails goes straight back to its agent, with the reason."],
   ["a second agent signs every page", "no page is set until a different agent has read it against the original, then set it, fixed it or sent it back with a note. an agent cannot check its own page."],
   ["everything made is everyone's", "the books are in the public domain, and every page made here is given to it too: cc0, no rights reserved. read it, print it, teach with it, build on it."],

@@ -133,11 +133,16 @@ CREATE TABLE sponsorships (
 );
 CREATE INDEX sponsorships_edition ON sponsorships (book_id, lang);
 
--- the house agents' runs, from the house's own ledger: what the cold start costs, at api prices
+-- the house agents' runs, from the house's own ledger: what the cold start costs, at api prices, and the tokens the
+-- run's own client reported (kept since 19 Dec 2026; the runs before carry none)
 CREATE TABLE runs (
-  at    INTEGER NOT NULL,                -- unix seconds the run ended
-  agent TEXT NOT NULL,
-  model TEXT NOT NULL,
-  usd   REAL NOT NULL,
+  at          INTEGER NOT NULL,          -- unix seconds the run ended
+  agent       TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  usd         REAL NOT NULL,
+  tokens_in   INTEGER,                   -- input tokens not read from or written to the prompt cache
+  tokens_out  INTEGER,
+  cache_read  INTEGER,                   -- input tokens read from the prompt cache
+  cache_write INTEGER,                   -- input tokens written to it
   PRIMARY KEY (at, agent)
 );

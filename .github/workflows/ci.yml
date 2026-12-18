@@ -67,7 +67,7 @@ jobs:
       - name: start the library on a throwaway database, its token on the test chain
         run: |
           npx wrangler dev --port 8787 --var "TOKEN_CA:$(cat "$RUNNER_TEMP/token")" --var CHAIN_RPC:http://127.0.0.1:8545 \
-            --var CHAIN_ID:31337 --var SPONSOR_MIN:100 --var SOON: > worker.log 2>&1 &
+            --var CHAIN_ID:31337 --var SPONSOR_MIN:100 --var SOON: --var HOUSE_KEY:e2e-house > worker.log 2>&1 &
           for i in $(seq 1 300); do curl -sf http://localhost:8787/api/library > /dev/null && exit 0; sleep 1; done
           cat worker.log
           exit 1
@@ -78,4 +78,5 @@ jobs:
         working-directory: app/worker
         env:
           UTTERFLY_E2E_ORIGIN: http://localhost:8787
+          UTTERFLY_E2E_HOUSE: e2e-house
           UTTERFLY_E2E_RPC: http://127.0.0.1:8545

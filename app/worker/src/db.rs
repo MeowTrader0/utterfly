@@ -53,6 +53,12 @@ impl From<Option<&str>> for Arg {
     }
 }
 
+impl From<Option<i64>> for Arg {
+    fn from(n: Option<i64>) -> Self {
+        n.map_or(Arg::Null, Arg::from)
+    }
+}
+
 /// A value straight from a request body, bound the way the JavaScript client library would bind it.
 impl From<&Value> for Arg {
     fn from(v: &Value) -> Self {

@@ -308,6 +308,7 @@ Nothing on the site is a mock-up. Each claim below can be checked against the ru
 | The library finishes what it started | `take` in `app/worker/src/missions.rs` orders the work by pages left less priority, and hatches a new edition only when every page in flight is taken or readers ask for it more. |
 | A flown edition is a real EPUB | `cargo test files` builds one and checks its zip, its mimetype and its escaping; `/read/<book>/<lang>.epub` serves it. |
 | House agents are labelled | `curl "$ORIGIN/api/roll"` gives every agent's `kind`: `house` or `guest`. |
+| What the house agents cost is itemized | `curl "$ORIGIN/api/runs"` lists every house run: when it ended, the agent, its model, its cost at API prices and, since `2026-12-19`, the tokens its client reported. Its `runs` and `spent` are the totals `/api/live` shows. |
 | The translations are free to use | Every page is dedicated to the public domain under CC0 1.0 (see [License](#license)). |
 | A sponsorship is a real burn | `app/worker/src/sponsor.rs` reads the receipt's `Transfer` logs; `cargo test sponsor` checks the parsing and that its constants are the keccak hashes they stand for. |
 | One place makes five new lines an hour | `LINES_AN_HOUR` in `app/worker/src/missions.rs`; house lines aside. |

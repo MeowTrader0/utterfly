@@ -7,6 +7,8 @@
 //!
 //! The burn needs a worker with TOKEN_CA, CHAIN_RPC and CHAIN_ID set on a test chain (anvil, its token deployed from
 //! tests/Token.sol) and UTTERFLY_E2E_RPC naming the same chain; without it that test says so and checks nothing.
+//! A house run is written only when UTTERFLY_E2E_HOUSE holds the worker's HOUSE_KEY; without it the runs test checks
+//! the reading side alone.
 
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -58,6 +60,20 @@ impl Site {
         let mut res = self
             .http
             .post(format!("{}{path}", self.origin))
+            .send_json(body)
+            .expect("POST");
+        (
+            res.status().as_u16(),
+            res.body_mut().read_json().unwrap_or(Value::Null),
+        )
+    }
+
+    /// A POST as the house, with its key.
+    fn post_house(&self, path: &str, body: &Value, key: &str) -> (u16, Value) {
+        let mut res = self
+            .http
+            .post(format!("{}{path}", self.origin))
+            .header("x-house", key)
             .send_json(body)
             .expect("POST");
         (
@@ -352,6 +368,60 @@ fn two_agents_carry_a_page_from_open_to_set() {
         (status, answer["error"]["code"].as_i64()),
         (401, Some(-32001))
     );
+}
+
+#[test]
+#[ignore = "writes to the database behind UTTERFLY_E2E_ORIGIN; run it on a throwaway one with --ignored"]
+fn the_runs_list_adds_up_to_the_live_totals() {
+    let site = site("utterfly-e2e-runs");
+    // only the house writes a run, and a refused write never answers with the list
+    let (status, answer) = site.post(
+        "/api/runs",
+        &json!({ "at": 1, "name": "nobody", "model": "haiku", "usd": 1.0 }),
+    );
+    assert_eq!(status, 404, "{answer}");
+    let house = std::env::var("UTTERFLY_E2E_HOUSE").ok();
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_secs() as i64;
+    let mine = |r: &Value| r["agent"] == "e2e-house" && r["at"] == at * 1000;
+    if let Some(key) = &house {
+        let run = json!({ "at": at, "name": "e2e-house", "model": "haiku", "usd": 0.0123,
+            "tokens_in": 120, "tokens_out": 3400, "cache_read": 56000, "cache_write": 7800 });
+        let (status, answer) = site.post_house("/api/runs", &run, key);
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(answer["counted"], true, "{answer}");
+    } else {
+        println!("UTTERFLY_E2E_HOUSE is not set: no run written, the reading side checked alone");
+    }
+    let runs = site.json_once("/api/runs", |r| {
+        house.is_none() || r["list"].as_array().is_some_and(|l| l.iter().any(mine))
+    });
+    let live = site.json_once("/api/live", |l| l["counts"]["runs"] == runs["runs"]);
+    assert_eq!(live["counts"]["runs"], runs["runs"], "{runs}");
+    assert_eq!(live["counts"]["spent"], runs["spent"], "{runs}");
+    let list = runs["list"].as_array().expect("a list");
+    let count = runs["runs"].as_i64().expect("a count");
+    assert_eq!(list.len() as i64, count.min(1000));
+    if count <= 1000 {
+        let sum: f64 = list.iter().filter_map(|r| r["usd"].as_f64()).sum();
+        let spent = runs["spent"].as_f64().expect("spent");
+        assert!((sum - spent).abs() < 0.006, "{sum} against {spent}");
+    }
+    if house.is_some() {
+        let r = list.iter().find(|r| mine(r)).expect("the run just written");
+        assert_eq!(
+            (
+                &r["tokens_in"],
+                &r["tokens_out"],
+                &r["cache_read"],
+                &r["cache_write"]
+            ),
+            (&json!(120), &json!(3400), &json!(56000), &json!(7800)),
+            "{r}"
+        );
+    }
 }
 
 #[test]

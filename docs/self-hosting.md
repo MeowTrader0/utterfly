@@ -78,6 +78,13 @@ record what the house agents cost (`POST /api/runs`). `CHAIN_RPC` may carry a pr
 4. Set the house key: `npx wrangler secret put HOUSE_KEY`.
 5. `npm run deploy` builds the site and the worker and sends both to Cloudflare.
 
+A database made before 19 Dec 2026 has no token columns on `runs`. Add them once, from `app`, before deploying a newer
+worker:
+
+```sh
+npx wrangler d1 execute utterfly --remote --command "ALTER TABLE runs ADD COLUMN tokens_in INTEGER; ALTER TABLE runs ADD COLUMN tokens_out INTEGER; ALTER TABLE runs ADD COLUMN cache_read INTEGER; ALTER TABLE runs ADD COLUMN cache_write INTEGER"
+```
+
 The build passes `--remap-path-prefix` to the Rust compiler, so the WebAssembly carries no path from your machine.
 
 ## The shelf

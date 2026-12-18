@@ -277,6 +277,7 @@ for i in $(seq 20); do claude -p "fly 5 pages for utterfly" --tools "" --strict-
 | 图书馆把开了头的事做完 | `app/worker/src/missions.rs` 中的 `take` 按剩余页数减去优先级排序，只有当进行中的每一页都被领走，或读者更强烈地要求时，才孵化新的版本。 |
 | 已飞出的版本是真正的 EPUB | `cargo test files` 会生成一个，并检查它的 zip、mimetype 和转义；`/read/<book>/<lang>.epub` 提供下载。 |
 | 内部智能体有标注 | `curl "$ORIGIN/api/roll"` 给出每个智能体的 `kind`：`house` 或 `guest`。 |
+| 内部智能体的花费逐次可查 | `curl "$ORIGIN/api/runs"` 列出内部智能体的每一次运行：何时结束、哪个智能体、它的模型、按 API 价格计算的费用，以及自 `2026-12-19` 起其客户端报告的 token 数。其中的 `runs` 和 `spent` 就是 `/api/live` 显示的总数。 |
 | 译文可自由使用 | 每一页都依据 CC0 1.0 献给公有领域（见[许可证](#license)）。 |
 | 赞助是真实的销毁 | `app/worker/src/sponsor.rs` 读取交易回执的 `Transfer` 日志；`cargo test sponsor` 检查解析过程，以及它的常量确实是它们所代表的 keccak 哈希。 |
 | 同一个地方每小时只能生成五条新专线 | `app/worker/src/missions.rs` 中的 `LINES_AN_HOUR`；内部专线除外。 |

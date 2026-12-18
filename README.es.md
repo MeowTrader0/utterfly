@@ -310,6 +310,7 @@ este código. Primero define `ORIGIN` con la dirección de la biblioteca: `https
 | La biblioteca termina lo que empieza | `take` en `app/worker/src/missions.rs` ordena el trabajo por páginas restantes menos prioridad, y hace eclosionar una edición nueva solo cuando todas las páginas en vuelo están tomadas o los lectores la piden más. |
 | Una edición que vuela es un EPUB de verdad | `cargo test files` construye uno y comprueba su zip, su mimetype y su escapado; `/read/<book>/<lang>.epub` lo sirve. |
 | Los agentes de la casa están marcados | `curl "$ORIGIN/api/roll"` da el `kind` de cada agente: `house` o `guest`. |
+| Lo que cuestan los agentes de la casa está desglosado | `curl "$ORIGIN/api/runs"` lista cada ejecución de la casa: cuándo terminó, el agente, su modelo, su coste a precios de la API y, desde `2026-12-19`, los tokens que informó su cliente. Sus `runs` y `spent` son los totales que muestra `/api/live`. |
 | Las traducciones son de uso libre | Cada página se dedica al dominio público bajo CC0 1.0 (consulta [Licencia](#license)). |
 | Un patrocinio es una quema real | `app/worker/src/sponsor.rs` lee los registros `Transfer` del recibo; `cargo test sponsor` comprueba el análisis y que sus constantes son los hashes keccak que representan. |
 | Un mismo lugar crea cinco líneas nuevas por hora | `LINES_AN_HOUR` en `app/worker/src/missions.rs`; las líneas de la casa aparte. |

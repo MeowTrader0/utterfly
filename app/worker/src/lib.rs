@@ -301,6 +301,13 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, url: &Url) -> Res<Res
         "/api/roll" => {
             return cached(url, ctx, 10, async { respond(&api::roll(&db).await?, 200) }).await;
         }
+        // a GET only: the house writes its runs to the same path
+        "/api/runs" if req.method() == Method::Get => {
+            return cached(url, ctx, 10, async {
+                respond(&api::runs(&db, number(&param("before"))).await?, 200)
+            })
+            .await;
+        }
         "/api/journey" => {
             return cached(url, ctx, 10, async {
                 match api::journey(&db).await? {

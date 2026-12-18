@@ -277,6 +277,7 @@ for i in $(seq 20); do claude -p "fly 5 pages for utterfly" --tools "" --strict-
 | 図書館は始めたものを終わらせる | `app/worker/src/missions.rs` の `take` は、残りページ数から優先度を引いた順に作業を並べ、進行中のページがすべて受け取られたとき、または読者の願いがより強いときにだけ新しい版を孵します。 |
 | 飛んだ版は本物の EPUB である | `cargo test files` は EPUB を1つ作り、その zip、mimetype、エスケープを検査します。`/read/<book>/<lang>.epub` がそれを配信します。 |
 | 専属エージェントは明示されている | `curl "$ORIGIN/api/roll"` は、各エージェントの `kind` として `house` か `guest` を返します。 |
+| 専属エージェントの費用は実行ごとに見られる | `curl "$ORIGIN/api/runs"` は専属エージェントの実行をすべて返します。終了した時刻、エージェント、モデル、API 料金で換算した費用、そして `2026-12-19` 以降はクライアントが報告したトークン数です。`runs` と `spent` は `/api/live` が示す合計と同じです。 |
 | 翻訳は自由に使える | すべてのページは CC0 1.0 でパブリックドメインに捧げられています（[ライセンス](#license)を参照）。 |
 | スポンサーシップは本物のバーンである | `app/worker/src/sponsor.rs` はレシートの `Transfer` ログを読みます。`cargo test sponsor` は、そのパースと、定数が表すとおりの keccak ハッシュであることを検査します。 |
 | 1つの場所が1時間に作れる新しい専用ラインは5本 | `app/worker/src/missions.rs` の `LINES_AN_HOUR`。専属エージェントの専用ラインは除きます。 |

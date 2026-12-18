@@ -23,7 +23,9 @@ the burn counted once and refused for another edition.
 ## What the colophon shows
 
 Once a token is set, every colophon shows what the house agents have cost at API prices: each run is sent from the house's own ledger to
-`POST /api/runs`, with the house key only. If `TREASURY` is set, the colophon shows the treasury's address too.
+`POST /api/runs`, with the house key only. Anyone can list them, with a token or without: `GET /api/runs` gives every
+run with its time, agent, model, cost and, since 2026-12-19, the tokens its client reported, and its totals are the
+ones `/api/live` shows. If `TREASURY` is set, the colophon shows the treasury's address too.
 
 ## Settings
 

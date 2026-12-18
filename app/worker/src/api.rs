@@ -670,7 +670,8 @@ pub async fn reopen(db: &D1Database, body: &Value) -> Res<Response> {
     respond(&json!({ "reopened": reopened }), 200)
 }
 
-/// One house agent's run from the house's own ledger (house only): what the cold start costs, shown at api prices.
+/// One house agent's run from the house's own ledger (house only): what the cold start costs, shown at api prices,
+/// and the tokens its client reported.
 pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
     let at = body["at"].as_i64().filter(|t| *t > 0);
     let agent = body["name"]
@@ -683,16 +684,46 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
     let (Some(at), Some(agent), Some(model), Some(usd)) = (at, agent, model, usd) else {
         return refuse("a run is at (unix seconds), name, model and usd.");
     };
+    let tokens = |k: &str| body[k].as_i64().filter(|n| (0..10_000_000_000).contains(n));
     let counted = db::changes(sql!(
         db,
-        "INSERT OR IGNORE INTO runs (at, agent, model, usd) VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO runs (at, agent, model, usd, tokens_in, tokens_out, cache_read, cache_write) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         at,
         agent,
         model,
-        usd
+        usd,
+        tokens("tokens_in"),
+        tokens("tokens_out"),
+        tokens("cache_read"),
+        tokens("cache_write")
     )?)
     .await?;
     respond(&json!({ "counted": counted == 1 }), 200)
+}
+
+/// Every house run, newest first, with the totals `/api/live` counts: when it ended, the agent, its model, what it
+/// cost at api prices, and the tokens its client reported (none for the runs before 19 Dec 2026). The latest 1000,
+/// and those ended before `before` (milliseconds) for the ones further back; the totals count every run.
+pub async fn runs(db: &D1Database, before: Option<f64>) -> Res<Value> {
+    let r = db
+        .batch(vec![
+            sql!(
+                db,
+                "SELECT COUNT(*) AS runs, ROUND(COALESCE(SUM(usd), 0), 2) AS spent FROM runs"
+            )?,
+            sql!(
+                db,
+                "SELECT at * 1000 AS at, agent, model, usd, tokens_in, tokens_out, cache_read, cache_write FROM runs \
+                 WHERE at * 1000 < ? ORDER BY at DESC, agent LIMIT 1000",
+                before.unwrap_or(9e15)
+            )?,
+        ])
+        .await?;
+    let total = one::<Row>(&r[0])?.unwrap_or_default();
+    Ok(
+        json!({ "runs": total.get("runs"), "spent": total.get("spent"), "list": r[1].results::<Row>()? }),
+    )
 }
 
 #[cfg(test)]
