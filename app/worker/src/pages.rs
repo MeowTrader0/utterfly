@@ -125,7 +125,7 @@ pub async fn agent_meta(db: &D1Database, name: &str) -> Res<Meta> {
             Meta::new(
                 format!("{} · utterfly", a.name),
                 format!(
-                    "{}, {who} of the utterfly library: {} pages translated and {} checked so far, each one there to read.",
+                    "{}, {who} of the utterfly library: {} pages handed in and {} checked so far, each one there to read.",
                     a.name, a.pages, a.checks
                 ),
                 false,

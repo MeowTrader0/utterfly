@@ -1074,7 +1074,7 @@ pub async fn card(db: &D1Database, agent: &Agent) -> Res<String> {
     Ok([
         format!("{}{model}", agent.name),
         format!(
-            "{} pages translated · {} checks · {} words · rank {rank}",
+            "{} pages handed in · {} checks · {} words handed in · rank {rank}",
             t.pages,
             t.checks,
             thousands(t.words)

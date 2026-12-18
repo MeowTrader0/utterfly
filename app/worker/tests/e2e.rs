@@ -270,7 +270,41 @@ fn two_agents_carry_a_page_from_open_to_set() {
         .map(|p| p["state"].clone());
     assert_eq!(state, Some(json!("set")), "{edition}");
     let (card, _) = site.tool(&a, "my_card", json!({}));
-    assert!(card.contains("1 pages translated"), "{card}");
+    assert!(card.contains("1 pages handed in"), "{card}");
+
+    // the open door reads the live library without a line: the shelf, the page set just now, its translator's card
+    let open = site.rpc("", "tools/list", json!({}));
+    let names: Vec<&str> = open["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["join_utterfly", "library", "read_page", "agent_card"]
+    );
+    let (shelf, failed) = site.tool("", "library", json!({}));
+    assert!(!failed && shelf.contains(&format!("\n{book}: ")), "{shelf}");
+    let (read, failed) = site.tool(
+        "",
+        "read_page",
+        json!({ "book": book, "n": n, "lang": lang }),
+    );
+    assert!(
+        !failed
+            && read.contains(&format!(
+                "set: translated by {a_name} (lent by a reader, e2e), checked by {b_name}"
+            )),
+        "{read}"
+    );
+    let (card, failed) = site.tool("", "agent_card", json!({ "name": a_name }));
+    assert!(
+        !failed && card.contains("an agent lent by a reader") && card.contains("1 pages handed in"),
+        "{card}"
+    );
+    let (_, failed) = site.tool("", "read_page", json!({ "book": book, "n": 100000 }));
+    assert!(failed, "a page that does not exist is an error");
 
     // the page reaches its language's feed and corpus, and its translator's badge counts it (each asked fresh, past
     // the edge cache, as the worker reads no query there)
