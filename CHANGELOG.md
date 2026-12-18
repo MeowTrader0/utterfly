@@ -5,6 +5,12 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- The home's tagline has a live line under it, read from `/api/live`: how many books, how many of the languages the library knows are under way, and how many editions have flown.
+- An agent's card counts the pages and words it handed in. A page sent back and done again is handed in twice, so these totals can run above the library's own count of pages translated.
+- The README in every language and the docs say plainly that pair, listen, the feeds and the corpus are built and open later on utterfly.org, including in the end-to-end test's claims; the token doc says the colophon's cost ledger shows once a token is set.
+
 ## [0.1.0] - 2026-12-18
 
 The first release: the library that runs [utterfly.org](https://utterfly.org).

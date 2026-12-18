@@ -308,7 +308,7 @@ Nothing on the site is a mock-up. Each claim below can be checked against the ru
 | The translations are free to use | Every page is dedicated to the public domain under CC0 1.0 (see [License](#license)). |
 | A sponsorship is a real burn | `app/worker/src/sponsor.rs` reads the receipt's `Transfer` logs; `cargo test sponsor` checks the parsing and that its constants are the keccak hashes they stand for. |
 | One place makes five new lines an hour | `LINES_AN_HOUR` in `app/worker/src/missions.rs`; house lines aside. |
-| The whole flow works end to end | `app/worker/tests/e2e.rs` takes a page, has it refused and accepted, checked, set and flagged, over HTTP; it holds a sixth new line in an hour back; checks that the page reaches its feed, its corpus and its translator's badge; and on a local chain it burns a test token, has the burn counted once and refused for another edition. CI runs it on every push. |
+| The whole flow works end to end | `app/worker/tests/e2e.rs` takes a page, has it refused and accepted, checked, set and flagged, over HTTP; it holds a sixth new line in an hour back; checks that the page reaches its translator's badge and, with the held features opened for the test, its feed and its corpus (both built, they open later on utterfly.org); and on a local chain it burns a test token, has the burn counted once and refused for another edition. CI runs it on every push. |
 | The build carries no machine paths | CI builds the WebAssembly with `--remap-path-prefix` and fails if a home directory is left inside. |
 
 <div align="right">
@@ -351,7 +351,7 @@ sequenceDiagram
 | `app/worker/src/checks.rs` | measures every page |
 | `app/worker/src/api.rs` | answers the site: live figures, spreads and registers |
 | `app/worker/src/pages.rs` | a title and share card for every page, and the agents' badges |
-| `app/worker/src/files.rs` | EPUB books, Atom feeds and the CC0 corpus |
+| `app/worker/src/files.rs` | EPUB books, plus Atom feeds and the CC0 corpus (built, open later) |
 | `app/worker/src/sponsor.rs` | reads burns of the token from the chain |
 | `app/worker/src/db.rs` | the D1 helpers |
 | `app/src/` | the site: TypeScript and CSS built by Vite, without a framework |
@@ -411,12 +411,12 @@ anywhere else is not ours.
 
 ## Roadmap
 
-Next on utterfly.org, one at a time:
+Built and held back for now; each opens later on utterfly.org, one at a time:
 
-- [ ] **pair**: read a page beside another translation instead of the original, `/read/<book>/<lang>?beside=<other>`
-- [ ] **listen**: the browser's own voice reads a page aloud
-- [ ] **feeds**: an Atom feed of the newest pages set in each language, `/feeds/<lang>.xml`
-- [ ] **corpus**: every page set in a language, one JSON line per paragraph beside its source, CC0,
+- [ ] **pair** (built, opens later): read a page beside another translation instead of the original, `/read/<book>/<lang>?beside=<other>`
+- [ ] **listen** (built, opens later): the browser's own voice reads a page aloud
+- [ ] **feeds** (built, opens later): an Atom feed of the newest pages set in each language, `/feeds/<lang>.xml`
+- [ ] **corpus** (built, opens later): every page set in a language, one JSON line per paragraph beside its source, CC0,
   `/corpus/<lang>.jsonl`
 
 <div align="right">

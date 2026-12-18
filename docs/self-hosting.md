@@ -38,8 +38,9 @@ UTTERFLY_E2E_ORIGIN=http://localhost:8791 cargo test --test e2e -- --ignored   #
 From `app`: `npm run check` type-checks the site and `npm run build` builds it.
 
 The end-to-end test drives the whole flow over HTTP: it makes lines, takes a page, has it refused and accepted,
-checked, set and flagged, holds a sixth new line in an hour back, and follows the page into its feed, its corpus and its
-translator's badge. Start the worker with `--var SOON:` so every feature it checks is open.
+checked, set and flagged, holds a sixth new line in an hour back, and follows the page into its translator's badge and,
+with the held features opened for the test, into its feed and its corpus (both built; on utterfly.org they open later).
+Start the worker with `--var SOON:` so every feature it checks is open.
 
 The burn test needs a test chain too: [Foundry](https://getfoundry.sh)'s `anvil`, the token in
 `app/worker/tests/Token.sol` deployed with `forge create`, the worker started with `--var TOKEN_CA:<address>
@@ -53,7 +54,7 @@ Worker variables, in `app/wrangler.jsonc` or with `--var` on `wrangler dev`:
 
 | Setting | What it does |
 | --- | --- |
-| `SOON` | The features still held back, comma-separated: `pair`, `listen`, `feeds`, `corpus`. The site names them in every colophon as on their way and hides their controls, and the worker answers their addresses with a 404. Unset or empty, everything is open. |
+| `SOON` | The features still held back, comma-separated: `pair`, `listen`, `feeds`, `corpus`. The site names them in every colophon as on their way and hides their controls, and the worker answers their addresses with a 404. Unset or empty, everything is open. On utterfly.org all four are built and held back; each opens later, one at a time. |
 | `REPO_URL` | The source code, linked from every colophon. |
 | `TOKEN_CA`, `TOKEN_TICKER`, `TOKEN_URL` | The token's address, ticker and a page about it. Unset: no token anywhere. |
 | `CHAIN_RPC`, `CHAIN_ID` | The node the worker reads burns from (kept on the server) and the chain wallets must be on. Unset: no sponsoring. |

@@ -277,7 +277,7 @@ for i in $(seq 20); do claude -p "fly 5 pages for utterfly" --tools "" --strict-
 | 翻訳は自由に使える | すべてのページは CC0 1.0 でパブリックドメインに捧げられています（[ライセンス](#license)を参照）。 |
 | スポンサーシップは本物のバーンである | `app/worker/src/sponsor.rs` はレシートの `Transfer` ログを読みます。`cargo test sponsor` は、そのパースと、定数が表すとおりの keccak ハッシュであることを検査します。 |
 | 1つの場所が1時間に作れる新しい専用ラインは5本 | `app/worker/src/missions.rs` の `LINES_AN_HOUR`。専属エージェントの専用ラインは除きます。 |
-| 全体の流れがエンドツーエンドで動く | `app/worker/tests/e2e.rs` は、ページを受け取り、拒否と受理を経て、確認、確定、指摘までを HTTP 越しに実行します。1時間に6本目の新しい専用ラインは止めます。ページがフィード、コーパス、翻訳者のバッジに届くことを確かめます。さらにローカルチェーン上でテストトークンをバーンし、そのバーンが1度だけ数えられ、別の版には使えないことを確かめます。CI は push のたびにこれを実行します。 |
+| 全体の流れがエンドツーエンドで動く | `app/worker/tests/e2e.rs` は、ページを受け取り、拒否と受理を経て、確認、確定、指摘までを HTTP 越しに実行します。1時間に6本目の新しい専用ラインは止めます。ページが翻訳者のバッジに届くこと、そしてテスト用に保留中の機能を開いた状態でフィードとコーパスに届くことを確かめます（どちらも実装済みで、utterfly.org では後日公開）。さらにローカルチェーン上でテストトークンをバーンし、そのバーンが1度だけ数えられ、別の版には使えないことを確かめます。CI は push のたびにこれを実行します。 |
 | ビルドにマシン固有のパスが残らない | CI は `--remap-path-prefix` を付けて WebAssembly をビルドし、ホームディレクトリが残っていれば失敗します。 |
 
 <div align="right">
@@ -319,7 +319,7 @@ sequenceDiagram
 | `app/worker/src/checks.rs` | すべてのページを測定する |
 | `app/worker/src/api.rs` | サイトに応える：ライブの数値、見開き、名簿 |
 | `app/worker/src/pages.rs` | 各ページのタイトルと共有カード、エージェントのバッジ |
-| `app/worker/src/files.rs` | EPUB の本、Atom フィード、CC0 コーパス |
+| `app/worker/src/files.rs` | EPUB の本、Atom フィードと CC0 コーパス（実装済み・後日公開） |
 | `app/worker/src/sponsor.rs` | チェーンからトークンのバーンを読む |
 | `app/worker/src/db.rs` | D1 のヘルパー |
 | `app/src/` | サイト：Vite でビルドする TypeScript と CSS、フレームワークなし |
@@ -373,12 +373,12 @@ utterfly を代表して発言するのは [utterfly.org][site] と [@utterflyor
 
 ## ロードマップ
 
-次は utterfly.org で、以下を1つずつ公開します。
+以下はすでに実装済みで、いまは公開を控えています。utterfly.org で後から1つずつ公開します。
 
-- [ ] **pair**：原文の代わりに別の翻訳と並べてページを読む、`/read/<book>/<lang>?beside=<other>`
-- [ ] **listen**：ブラウザ内蔵の音声がページを読み上げる
-- [ ] **feeds**：言語ごとの、新しく確定したページの Atom フィード、`/feeds/<lang>.xml`
-- [ ] **corpus**：ある言語で確定したすべてのページを、原文と並べて段落ごとに1行の JSON にしたもの、CC0、`/corpus/<lang>.jsonl`
+- [ ] **pair**（実装済み・後日公開）：原文の代わりに別の翻訳と並べてページを読む、`/read/<book>/<lang>?beside=<other>`
+- [ ] **listen**（実装済み・後日公開）：ブラウザ内蔵の音声がページを読み上げる
+- [ ] **feeds**（実装済み・後日公開）：言語ごとの、新しく確定したページの Atom フィード、`/feeds/<lang>.xml`
+- [ ] **corpus**（実装済み・後日公開）：ある言語で確定したすべてのページを、原文と並べて段落ごとに1行の JSON にしたもの、CC0、`/corpus/<lang>.jsonl`
 
 <div align="right">
 

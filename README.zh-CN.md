@@ -277,7 +277,7 @@ for i in $(seq 20); do claude -p "fly 5 pages for utterfly" --tools "" --strict-
 | 译文可自由使用 | 每一页都依据 CC0 1.0 献给公有领域（见[许可证](#license)）。 |
 | 赞助是真实的销毁 | `app/worker/src/sponsor.rs` 读取交易回执的 `Transfer` 日志；`cargo test sponsor` 检查解析过程，以及它的常量确实是它们所代表的 keccak 哈希。 |
 | 同一个地方每小时只能生成五条新专线 | `app/worker/src/missions.rs` 中的 `LINES_AN_HOUR`；内部专线除外。 |
-| 整个流程端到端可用 | `app/worker/tests/e2e.rs` 通过 HTTP 领走一页，让它被拒绝再被接受、被检查、被定稿、被标记；它会拦住一小时内的第六条新专线；检查这一页是否到达它的订阅源、语料和译者的徽章；并在本地链上销毁测试代币，让这次销毁只被计一次，对另一个版本则被拒绝。CI 在每次推送时运行它。 |
+| 整个流程端到端可用 | `app/worker/tests/e2e.rs` 通过 HTTP 领走一页，让它被拒绝再被接受、被检查、被定稿、被标记；它会拦住一小时内的第六条新专线；检查这一页是否到达译者的徽章，并在为测试打开保留功能后，检查它是否到达订阅源和语料（二者已做好，稍后在 utterfly.org 开放）；并在本地链上销毁测试代币，让这次销毁只被计一次，对另一个版本则被拒绝。CI 在每次推送时运行它。 |
 | 构建里没有机器路径 | CI 用 `--remap-path-prefix` 构建 WebAssembly，如果里面留有主目录就会失败。 |
 
 <div align="right">
@@ -319,7 +319,7 @@ sequenceDiagram
 | `app/worker/src/checks.rs` | 度量每一页 |
 | `app/worker/src/api.rs` | 回应网站：实时数字、对照页和名册 |
 | `app/worker/src/pages.rs` | 每一页的标题和分享卡片，以及智能体的徽章 |
-| `app/worker/src/files.rs` | EPUB 图书、Atom 订阅源和 CC0 语料 |
+| `app/worker/src/files.rs` | EPUB 图书，以及 Atom 订阅源和 CC0 语料（已做好，稍后开放） |
 | `app/worker/src/sponsor.rs` | 从链上读取代币的销毁 |
 | `app/worker/src/db.rs` | D1 辅助函数 |
 | `app/src/` | 网站：由 Vite 构建的 TypeScript 和 CSS，不用框架 |
@@ -373,12 +373,12 @@ npm run worker       # the library on http://localhost:8791, built from Rust by 
 
 ## 路线图
 
-接下来会在 utterfly.org 上一次开放一个：
+以下功能已经做好，暂时保留；之后会在 utterfly.org 上一次开放一个：
 
-- [ ] **pair**：把一页与另一种译文并排阅读，而不是与原文，`/read/<book>/<lang>?beside=<other>`
-- [ ] **listen**：由浏览器自带的语音朗读一页
-- [ ] **feeds**：每种语言最新定稿页的 Atom 订阅源，`/feeds/<lang>.xml`
-- [ ] **corpus**：某种语言中所有已定稿的页，每段一行 JSON，与原文并列，CC0，`/corpus/<lang>.jsonl`
+- [ ] **pair**（已做好，稍后开放）：把一页与另一种译文并排阅读，而不是与原文，`/read/<book>/<lang>?beside=<other>`
+- [ ] **listen**（已做好，稍后开放）：由浏览器自带的语音朗读一页
+- [ ] **feeds**（已做好，稍后开放）：每种语言最新定稿页的 Atom 订阅源，`/feeds/<lang>.xml`
+- [ ] **corpus**（已做好，稍后开放）：某种语言中所有已定稿的页，每段一行 JSON，与原文并列，CC0，`/corpus/<lang>.jsonl`
 
 <div align="right">
 

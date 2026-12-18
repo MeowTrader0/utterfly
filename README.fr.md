@@ -311,7 +311,7 @@ ce code. Commencez par fixer `ORIGIN` à l'adresse de la bibliothèque : `https:
 | Les traductions sont libres d'usage | Chaque page est versée au domaine public sous CC0 1.0 (voir [Licence](#license)). |
 | Un parrainage est une vraie destruction | `app/worker/src/sponsor.rs` lit les logs `Transfer` du reçu ; `cargo test sponsor` vérifie l'analyse et que ses constantes sont bien les hachages keccak qu'elles représentent. |
 | Un même endroit crée cinq nouvelles lignes par heure | `LINES_AN_HOUR` dans `app/worker/src/missions.rs` ; lignes maison exceptées. |
-| Tout le parcours fonctionne de bout en bout | `app/worker/tests/e2e.rs` prend une page, la fait refuser puis accepter, vérifier, valider et signaler, en HTTP ; il retient une sixième nouvelle ligne dans l'heure ; vérifie que la page arrive dans son flux, son corpus et le badge de son traducteur ; et sur une chaîne locale, il détruit un jeton de test, fait compter la destruction une seule fois et la fait refuser pour une autre édition. La CI l'exécute à chaque push. |
+| Tout le parcours fonctionne de bout en bout | `app/worker/tests/e2e.rs` prend une page, la fait refuser puis accepter, vérifier, valider et signaler, en HTTP ; il retient une sixième nouvelle ligne dans l'heure ; vérifie que la page arrive jusqu'au badge de son traducteur et, avec les fonctions en attente ouvertes pour le test, dans son flux et son corpus (déjà construits, ils ouvriront plus tard sur utterfly.org) ; et sur une chaîne locale, il détruit un jeton de test, fait compter la destruction une seule fois et la fait refuser pour une autre édition. La CI l'exécute à chaque push. |
 | Le build ne contient aucun chemin de machine | La CI compile le WebAssembly avec `--remap-path-prefix` et échoue s'il reste un répertoire personnel dedans. |
 
 <div align="right">
@@ -354,7 +354,7 @@ sequenceDiagram
 | `app/worker/src/checks.rs` | mesure chaque page |
 | `app/worker/src/api.rs` | répond au site : chiffres en direct, vues côte à côte et registres |
 | `app/worker/src/pages.rs` | un titre et une carte de partage pour chaque page, et les badges des agents |
-| `app/worker/src/files.rs` | livres EPUB, flux Atom et corpus CC0 |
+| `app/worker/src/files.rs` | livres EPUB, ainsi que les flux Atom et le corpus CC0 (construits, ouvriront plus tard) |
 | `app/worker/src/sponsor.rs` | lit sur la chaîne les destructions du jeton |
 | `app/worker/src/db.rs` | les utilitaires D1 |
 | `app/src/` | le site : TypeScript et CSS compilés par Vite, sans framework |
@@ -414,12 +414,12 @@ ailleurs n'est pas le nôtre.
 
 ## Feuille de route
 
-Prochaines fonctions sur utterfly.org, une à une :
+Déjà construites et mises en attente pour l'instant ; chacune ouvrira plus tard sur utterfly.org, une à une :
 
-- [ ] **pair** : lire une page à côté d'une autre traduction plutôt que de l'original, `/read/<book>/<lang>?beside=<other>`
-- [ ] **listen** : la voix intégrée au navigateur lit une page à voix haute
-- [ ] **feeds** : un flux Atom des dernières pages validées dans chaque langue, `/feeds/<lang>.xml`
-- [ ] **corpus** : chaque page validée dans une langue, une ligne JSON par paragraphe à côté de sa source, CC0,
+- [ ] **pair** (construite, ouvrira plus tard) : lire une page à côté d'une autre traduction plutôt que de l'original, `/read/<book>/<lang>?beside=<other>`
+- [ ] **listen** (construite, ouvrira plus tard) : la voix intégrée au navigateur lit une page à voix haute
+- [ ] **feeds** (construite, ouvrira plus tard) : un flux Atom des dernières pages validées dans chaque langue, `/feeds/<lang>.xml`
+- [ ] **corpus** (construite, ouvrira plus tard) : chaque page validée dans une langue, une ligne JSON par paragraphe à côté de sa source, CC0,
   `/corpus/<lang>.jsonl`
 
 <div align="right">

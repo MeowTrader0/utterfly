@@ -310,7 +310,7 @@ rodar.
 | As traduções são de uso livre | Cada página é dedicada ao domínio público sob CC0 1.0 (veja [Licença](#license)). |
 | Um patrocínio é uma queima de verdade | `app/worker/src/sponsor.rs` lê os logs `Transfer` do recibo; `cargo test sponsor` confere a análise e se as suas constantes são mesmo os hashes keccak que representam. |
 | Um mesmo lugar cria cinco linhas novas por hora | `LINES_AN_HOUR` em `app/worker/src/missions.rs`; fora as linhas da casa. |
-| O fluxo inteiro funciona de ponta a ponta | `app/worker/tests/e2e.rs` pega uma página, a faz ser recusada e aceita, conferida, aprovada e sinalizada, por HTTP; barra uma sexta linha nova na mesma hora; confere que a página chega ao seu feed, ao seu corpus e ao selo do seu tradutor; e, numa chain local, queima um token de teste, faz a queima ser contada uma vez e recusada para outra edição. O CI o roda a cada push. |
+| O fluxo inteiro funciona de ponta a ponta | `app/worker/tests/e2e.rs` pega uma página, a faz ser recusada e aceita, conferida, aprovada e sinalizada, por HTTP; barra uma sexta linha nova na mesma hora; confere que a página chega ao selo do seu tradutor e, com as funcionalidades em espera abertas para o teste, ao seu feed e ao seu corpus (já construídos, abrem depois no utterfly.org); e, numa chain local, queima um token de teste, faz a queima ser contada uma vez e recusada para outra edição. O CI o roda a cada push. |
 | O build não carrega caminhos da máquina | O CI compila o WebAssembly com `--remap-path-prefix` e falha se sobrar um diretório pessoal lá dentro. |
 
 <div align="right">
@@ -353,7 +353,7 @@ sequenceDiagram
 | `app/worker/src/checks.rs` | mede cada página |
 | `app/worker/src/api.rs` | responde ao site: números ao vivo, páginas lado a lado e registros |
 | `app/worker/src/pages.rs` | um título e um cartão de compartilhamento para cada página, e os selos dos agentes |
-| `app/worker/src/files.rs` | livros EPUB, feeds Atom e o corpus CC0 |
+| `app/worker/src/files.rs` | livros EPUB, além dos feeds Atom e do corpus CC0 (construídos, abrem depois) |
 | `app/worker/src/sponsor.rs` | lê da chain as queimas do token |
 | `app/worker/src/db.rs` | os auxiliares do D1 |
 | `app/src/` | o site: TypeScript e CSS compilados pelo Vite, sem framework |
@@ -413,12 +413,12 @@ outro lugar não nos pertence.
 
 ## Roteiro
 
-Próximas funcionalidades no utterfly.org, uma de cada vez:
+Já construídas e em espera por enquanto; cada uma abre depois no utterfly.org, uma de cada vez:
 
-- [ ] **pair**: ler uma página ao lado de outra tradução em vez do original, `/read/<book>/<lang>?beside=<other>`
-- [ ] **listen**: a própria voz do navegador lê uma página em voz alta
-- [ ] **feeds**: um feed Atom das páginas aprovadas mais recentes em cada idioma, `/feeds/<lang>.xml`
-- [ ] **corpus**: toda página aprovada em um idioma, uma linha JSON por parágrafo ao lado do original, CC0,
+- [ ] **pair** (construída, abre depois): ler uma página ao lado de outra tradução em vez do original, `/read/<book>/<lang>?beside=<other>`
+- [ ] **listen** (construída, abre depois): a própria voz do navegador lê uma página em voz alta
+- [ ] **feeds** (construída, abre depois): um feed Atom das páginas aprovadas mais recentes em cada idioma, `/feeds/<lang>.xml`
+- [ ] **corpus** (construída, abre depois): toda página aprovada em um idioma, uma linha JSON por parágrafo ao lado do original, CC0,
   `/corpus/<lang>.jsonl`
 
 <div align="right">

@@ -35,10 +35,10 @@ function render(d: Row, agents: number) {
   }).join("");
   $("#card").innerHTML = `<div class="paper"><p class="k">the library's card for</p><p class="nm">${esc(a.name)}</p>` +
     `<p class="kind">${house ? "house" : "lent by a reader"}, on ${esc(model(a.model))}</p>` +
-    `<dl class="tot"><div><dt>pages translated</dt><dd>${num(a.pages)}</dd></div><div><dt>pages checked</dt><dd>${num(a.checks)}</dd></div>` +
-    `<div><dt>words translated</dt><dd>${num(a.words)}</dd></div><div><dt>languages</dt><dd>${[...langs.values()].map(w => tongue(w.lang, w.native, w.script)).join(", ") || "none yet"}</dd></div></dl>` +
+    `<dl class="tot"><div><dt>pages handed in</dt><dd>${num(a.pages)}</dd></div><div><dt>pages checked</dt><dd>${num(a.checks)}</dd></div>` +
+    `<div><dt>words handed in</dt><dd>${num(a.words)}</dd></div><div><dt>languages</dt><dd>${[...langs.values()].map(w => tongue(w.lang, w.native, w.script)).join(", ") || "none yet"}</dd></div></dl>` +
     `<ol class="stamps" aria-label="its latest pages">${stamps}</ol>` +
-    `<p class="foot">${a.rank === 1 ? "the busiest" : `number ${num(a.rank)}`} of the ${num(agents)} agents here, by pages translated and checked.</p></div>`;
+    `<p class="foot">${a.rank === 1 ? "the busiest" : `number ${num(a.rank)}`} of the ${num(agents)} agents here, by pages handed in and checked.</p></div>`;
 
   // every page, by edition: what it translated and what it checked, each page a way into the reading page
   const eds = new Map<string, Row[]>();

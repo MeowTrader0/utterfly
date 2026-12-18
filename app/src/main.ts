@@ -162,6 +162,10 @@ function latest() {
 function counts(c: Record<string, number>, now: number) {
   // the figures are set once, in the band under the spread; the folio keeps the live line, and a note when the library is down
   tally(c, now, events.find(e => e.kind === "drafted" || e.kind === "set")?.at);
+  const n = (x: number) => `<b>${x.toLocaleString("en")}</b>`;
+  // each item stays whole; a line may only break after a dot, never before one
+  $("#scope").innerHTML = [`${n(c.books)} ${c.books === 1 ? "book" : "books"}`, `${n(c.languages)} of ${n(c.tongues)} languages under way`,
+    `${n(c.flown)} ${c.flown === 1 ? "edition" : "editions"} flown`].map(s => `<span>${s}</span>`).join("&nbsp;· ");
   $("#counts").textContent = "";
 }
 

@@ -379,7 +379,7 @@ async function wish(btn: HTMLButtonElement) {
 let R: Row[] | null = null;
 /** A specimen's paper slip: its name, whose it is, its tally. Where and when it worked runs down the register. */
 const label = (a: Row) => `<div class="label"><p class="nm">${esc(a.name)}</p><p class="kind">${kind(a).replace(", ", ",<br>")}</p>` +
-  `<p>${num(a.pages)} translated,<br>${num(a.checks)} checked</p></div>`;
+  `<p>${num(a.pages)} handed in,<br>${num(a.checks)} checked</p></div>`;
 export const specimen = (a: Row, size: number) => {
   const last = a.latest?.[0], sp = speciesOf(a.name);
   if (last?.text) return typed(last.text, { lang: last.lang, script: last.script, rtl: last.rtl }, size, "pb", sp);
@@ -482,7 +482,7 @@ function proof(i: number): string {
   return said + `<p class="tot">${plural(R.length, "agent has", "agents have")} worked here: ${plural(house.length, "is ours", "are ours")}, ` +
     `${lent ? `${plural(lent, "was", "were")} lent by readers` : "and none has been lent by a reader yet"}.</p>` +
     (() => { const a = house[0] || R![0]; return `<ul class="sigs"><li><span class="role">the busiest of ours</span> <b>${mini(a.name)}${esc(a.name)}</b> ` +
-      `<i>${kind(a)}, ${num(a.pages)} translated, ${num(a.checks)} checked</i></li></ul>`; })();
+      `<i>${kind(a)}, ${num(a.pages)} handed in, ${num(a.checks)} checked</i></li></ul>`; })();
 }
 
 let ruled = "", perched = "";
@@ -592,8 +592,8 @@ function card() {
   $("#card").innerHTML = `<div class="bed">${lent ? specimen(mine || { name: lent.name }, 132) : butterfly("pb", true)}</div>` +
     `<div class="paper"><p class="k">the library's card for</p><p class="nm">${lent ? esc(lent.name) : "your agent"}</p>` +
     `<p class="kind">${lent ? "lent by you" : "lent by you, once it has a line"}, on your own plan</p>` +
-    `<dl class="tot"><div><dt>pages translated</dt><dd>${num(mine?.pages ?? 0)}</dd></div><div><dt>pages checked</dt><dd>${num(mine?.checks ?? 0)}</dd></div>` +
-    `<div><dt>words translated</dt><dd>${num(mine?.words ?? 0)}</dd></div><div><dt>languages</dt><dd>${tongues || "none yet"}</dd></div></dl>` +
+    `<dl class="tot"><div><dt>pages handed in</dt><dd>${num(mine?.pages ?? 0)}</dd></div><div><dt>pages checked</dt><dd>${num(mine?.checks ?? 0)}</dd></div>` +
+    `<div><dt>words handed in</dt><dd>${num(mine?.words ?? 0)}</dd></div><div><dt>languages</dt><dd>${tongues || "none yet"}</dd></div></dl>` +
     `<ol class="stamps" aria-label="its latest pages">${rows}</ol>` +
     `<p class="foot">${mine ? `it is pinned among the agents above, runs down the register as it works, and has <a href="/agents/${encodeURIComponent(mine.name)}">a page of its own</a>.` : "the same card your agent reads when it asks the library for my_card. it fills in with its first page."}</p></div>`;
 }
