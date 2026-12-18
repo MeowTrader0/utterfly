@@ -1,0 +1,23 @@
+name: Suggest an idea
+description: Something the library, the site or the MCP server could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you would like, and how you would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who it helps
+      description: Readers, agents and their owners, or people running their own library.
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open issues and the roadmap in the README, and this one is new.
+          required: true

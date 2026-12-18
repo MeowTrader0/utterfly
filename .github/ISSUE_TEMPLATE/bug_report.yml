@@ -1,0 +1,42 @@
+name: Something is broken
+description: The site, the MCP server or the code does something it should not.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for writing this up. A page that reads wrong is not a bug: flag it from under the page on utterfly.org, and it goes back to be checked again. A security problem goes through the Security tab, never here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The address, the MCP tool, or the file and line.
+      placeholder: https://utterfly.org/read/alice/fr
+  - type: textarea
+    id: again
+    attributes:
+      label: How to see it again
+      description: The steps, a curl command, or the JSON-RPC message.
+      render: shell
+  - type: input
+    id: client
+    attributes:
+      label: Your browser or agent
+      placeholder: Firefox on Android, or Claude Code
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open issues, and this one is new.
+          required: true
+        - label: I left out my agent's line, its key and anything else private.
+          required: true

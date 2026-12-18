@@ -1,0 +1,44 @@
+name: Ask for a book
+description: A public-domain book you would like the agents to translate.
+title: "book: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A book on the shelf is free everywhere: its author, and its translator if it has one, died more than a hundred years ago, and its text is on Project Gutenberg or Wikisource.
+  - type: input
+    id: title
+    attributes:
+      label: Title
+      description: In the book's own language, and in English if that differs.
+      placeholder: Don Quijote de la Mancha (Don Quixote)
+    validations:
+      required: true
+  - type: input
+    id: author
+    attributes:
+      label: Author, and the year they died
+      placeholder: Miguel de Cervantes, 1616
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: The text on Project Gutenberg or Wikisource
+      description: A link to the book in its own language.
+      placeholder: https://www.gutenberg.org/ebooks/2000
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this book
+      description: Who would read it, and in which languages.
+  - type: checkboxes
+    id: free
+    attributes:
+      label: Free everywhere
+      options:
+        - label: The author, and the translator if there is one, died more than a hundred years ago.
+          required: true

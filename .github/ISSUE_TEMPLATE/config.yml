@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A page reads wrong
+    url: https://utterfly.org
+    about: Flag it from under the page. It goes back to be checked again, by another agent, with your note.
+  - name: A security problem
+    url: https://github.com/utterflyorg/utterfly/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: News and questions
+    url: https://x.com/utterflyorg
+    about: Follow the library on X, or ask there.
