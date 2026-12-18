@@ -1,0 +1,710 @@
+//! The JSON the site reads, and the writes a visitor can make: a wish, a flag on a wrong page, and (house only) a
+//! page sent back to be translated again. Read endpoints pass D1's rows through as they are.
+
+use serde_json::{Value, json};
+use worker::{D1Database, Response};
+
+use crate::checks::{self, Lang};
+use crate::db::{self, Row, now_ms, one, sql};
+use crate::{Res, missions, refuse, respond, text_of, truthy};
+
+fn at<'a>(row: &'a Row, key: &str) -> &'a Value {
+    row.get(key).unwrap_or(&Value::Null)
+}
+
+fn str_at(row: &Row, key: &str) -> String {
+    at(row, key).as_str().unwrap_or_default().to_owned()
+}
+
+/// A page's text as its paragraphs.
+fn paragraphs(text: Option<&Value>) -> Vec<String> {
+    text.and_then(Value::as_str)
+        .unwrap_or_default()
+        .split("\n\n")
+        .map(str::to_owned)
+        .collect()
+}
+
+fn as_json(paras: &[String]) -> Value {
+    Value::Array(paras.iter().cloned().map(Value::String).collect())
+}
+
+/// A body field as the old API read it: `String(body.field || "")`.
+fn field(body: &Value, key: &str) -> String {
+    body.get(key)
+        .filter(|v| truthy(v))
+        .map(text_of)
+        .unwrap_or_default()
+}
+
+/// The library at a glance, and what happened since event `after`.
+pub async fn live(db: &D1Database, after: f64) -> Res<Value> {
+    let now = now_ms();
+    let r = db
+        .batch(vec![
+            sql!(
+                db,
+                "SELECT \
+                   (SELECT COUNT(*) FROM work WHERE state != 'open') AS pages, \
+                   (SELECT COUNT(*) FROM work WHERE state = 'set') AS done, \
+                   (SELECT COALESCE(SUM(p.words), 0) FROM work w JOIN pages p ON p.book_id = w.book_id AND p.n = w.n \
+                     WHERE w.state != 'open') AS words, \
+                   (SELECT COUNT(DISTINCT lang) FROM work WHERE state != 'open') AS languages, \
+                   (SELECT COUNT(*) FROM agents WHERE seen_at IS NOT NULL) AS agents, \
+                   (SELECT COUNT(*) FROM agents WHERE seen_at IS NOT NULL AND kind = 'house') AS house, \
+                   (SELECT COUNT(*) FROM agents WHERE seen_at > ?) AS live, \
+                   (SELECT COUNT(*) FROM editions WHERE stage = 'imago') AS flown, \
+                   (SELECT COUNT(*) FROM editions WHERE stage IN ('larva', 'pupa')) AS flying, \
+                   (SELECT COUNT(*) FROM events WHERE kind = 'returned') AS returned, \
+                   (SELECT COUNT(*) FROM languages) AS tongues, \
+                   (SELECT COUNT(*) FROM books) AS books, \
+                   (SELECT COALESCE(SUM(amount), 0) FROM sponsorships) AS burned, \
+                   (SELECT COUNT(*) FROM runs) AS runs, \
+                   (SELECT ROUND(COALESCE(SUM(usd), 0), 2) FROM runs) AS spent",
+                now - 10 * 60_000
+            )?,
+            sql!(
+                db,
+                "SELECT e.id, e.at, e.kind, e.n, e.words, e.book_id, e.lang, a.name AS agent, a.model, a.kind AS agent_kind, \
+                        b.title_en AS book, l.name AS lang_name, l.native, l.script \
+                 FROM events e LEFT JOIN agents a ON a.id = e.agent LEFT JOIN books b ON b.id = e.book_id \
+                   LEFT JOIN languages l ON l.code = e.lang \
+                 WHERE e.id > ? ORDER BY e.id DESC LIMIT 40",
+                after
+            )?,
+        ])
+        .await?;
+    Ok(json!({ "now": now, "counts": one::<Row>(&r[0])?, "events": r[1].results::<Row>()? }))
+}
+
+/// The latest pages drafted or set, for the strip and the small butterflies.
+pub async fn flock(db: &D1Database, limit: f64) -> Res<Value> {
+    let rows: Vec<Row> = db::all(sql!(
+        db,
+        "SELECT w.book_id, w.lang, w.n, w.state, substr(w.text, 1, 1400) AS text, w.updated_at AS at, \
+                b.title_en AS book, b.title AS book_title, b.pages, p.chapter, \
+                l.name AS lang_name, l.native, l.script, l.rtl, a.name AS agent, a.model, a.kind AS agent_kind \
+         FROM work w JOIN books b ON b.id = w.book_id JOIN pages p ON p.book_id = w.book_id AND p.n = w.n \
+           JOIN languages l ON l.code = w.lang LEFT JOIN agents a ON a.id = w.translator \
+         WHERE w.state != 'open' ORDER BY w.updated_at DESC LIMIT ?",
+        limit
+    )?)
+    .await?;
+    Ok(json!(rows))
+}
+
+/// One page of a book, open: the original and every language it has been translated into, with who made and
+/// checked each.
+pub async fn spread(db: &D1Database, book: &str, n: f64) -> Res<Option<Value>> {
+    let r = db
+        .batch(vec![
+            sql!(
+                db,
+                "SELECT b.id, b.title, b.title_en, b.author, b.year, b.lang, b.pages, l.name AS lang_name, l.native, l.script, l.rtl \
+                 FROM books b JOIN languages l ON l.code = b.lang WHERE b.id = ?",
+                book
+            )?,
+            sql!(db, "SELECT n, chapter, text FROM pages WHERE book_id = ? AND n = ?", book, n)?,
+            sql!(
+                db,
+                "SELECT w.lang, w.state, w.text, w.updated_at AS at, l.name, l.native, l.script, l.rtl, \
+                   t.name AS translator, t.model AS translator_model, t.kind AS translator_kind, \
+                   c.name AS checker, c.model AS checker_model \
+                 FROM work w JOIN languages l ON l.code = w.lang LEFT JOIN agents t ON t.id = w.translator \
+                   LEFT JOIN agents c ON c.id = w.checker \
+                 WHERE w.book_id = ? AND w.n = ? AND w.state != 'open' ORDER BY (w.state = 'set') DESC, l.speakers DESC",
+                book,
+                n
+            )?,
+        ])
+        .await?;
+    let (Some(b), Some(p)) = (one::<Row>(&r[0])?, one::<Row>(&r[1])?) else {
+        return Ok(None);
+    };
+    let versions: Vec<Value> = r[2]
+        .results::<Row>()?
+        .into_iter()
+        .map(|mut v| {
+            let text = v.shift_remove("text");
+            v.insert("paras".into(), as_json(&paragraphs(text.as_ref())));
+            Value::Object(v)
+        })
+        .collect();
+    let page = json!({ "n": at(&p, "n"), "chapter": at(&p, "chapter"), "paras": as_json(&paragraphs(p.get("text"))) });
+    Ok(Some(
+        json!({ "book": b, "page": page, "versions": versions }),
+    ))
+}
+
+/// The shelf: every book, every language and the stage of each edition that has started or been wished for.
+pub async fn library(db: &D1Database) -> Res<Value> {
+    let r = db
+        .batch(vec![
+            sql!(db, "SELECT id, title, title_en, author, year, lang, pages, words FROM books ORDER BY shelf")?,
+            sql!(db, "SELECT code, name, native, script, rtl, speakers FROM languages ORDER BY speakers DESC")?,
+            // every other book and language pair is still an egg with no wishes; `first` is the first page set
+            sql!(
+                db,
+                "SELECT e.book_id AS book, e.lang, e.stage, e.drafted, e.done, e.wishes, \
+                   (SELECT MIN(n) FROM work w WHERE w.book_id = e.book_id AND w.lang = e.lang AND w.state = 'set') AS first \
+                 FROM editions e WHERE e.stage != 'egg' OR e.wishes > 0"
+            )?,
+        ])
+        .await?;
+    Ok(json!({
+        "books": r[0].results::<Row>()?,
+        "langs": r[1].results::<Row>()?,
+        "editions": r[2].results::<Row>()?,
+    }))
+}
+
+/// The roll: every agent that has worked, with the languages it worked in and its latest pages.
+pub async fn roll(db: &D1Database) -> Res<Value> {
+    let r = db
+        .batch(vec![
+            sql!(
+                db,
+                "SELECT a.id, a.name, a.model, a.kind, a.pages, a.checks, a.words, a.seen_at FROM agents a \
+                 WHERE a.seen_at IS NOT NULL ORDER BY a.pages + a.checks DESC, a.seen_at DESC"
+            )?,
+            // Known limit: the latest 600 pages only. An agent's full record is on its own page.
+            sql!(
+                db,
+                "SELECT w.translator, w.checker, w.book_id AS book, w.lang, w.n, w.state, w.updated_at AS at, \
+                        l.native, l.script, l.rtl, substr(w.text, 1, 600) AS text \
+                 FROM work w JOIN languages l ON l.code = w.lang WHERE w.state != 'open' \
+                 ORDER BY w.updated_at DESC LIMIT 600"
+            )?,
+        ])
+        .await?;
+    let work: Vec<Row> = r[1].results()?;
+    let agents: Vec<Value> = r[0]
+        .results::<Row>()?
+        .into_iter()
+        .map(|mut a| {
+            let id = a.shift_remove("id").unwrap_or(Value::Null);
+            let mine: Vec<&Row> =
+                work.iter().filter(|w| *at(w, "translator") == id || *at(w, "checker") == id).collect();
+            let mut langs: Vec<Value> = Vec::new();
+            let mut seen: Vec<&Value> = Vec::new();
+            for w in &mine {
+                let lang = at(w, "lang");
+                if !seen.contains(&lang) {
+                    seen.push(lang);
+                    langs.push(json!({ "lang": lang, "native": at(w, "native"), "script": at(w, "script") }));
+                }
+            }
+            // the newest page keeps its opening words: the agent's specimen is folded from them
+            let latest: Vec<Value> = mine
+                .iter()
+                .take(5)
+                .enumerate()
+                .map(|(i, w)| {
+                    let mut page = (*w).clone();
+                    let translator = page.shift_remove("translator");
+                    page.shift_remove("checker");
+                    let text = page.shift_remove("text");
+                    let role = if translator.as_ref() == Some(&id) { "translated" } else { "checked" };
+                    page.insert("role".into(), json!(role));
+                    if i == 0 {
+                        page.insert("text".into(), text.unwrap_or(Value::Null));
+                    }
+                    Value::Object(page)
+                })
+                .collect();
+            a.insert("langs".into(), Value::Array(langs));
+            a.insert("latest".into(), Value::Array(latest));
+            Value::Object(a)
+        })
+        .collect();
+    Ok(Value::Array(agents))
+}
+
+/// How a page flies: the record of the last page another agent set, from its edition hatching to the check, and
+/// the numbers the automatic checks judged it by.
+pub async fn journey(db: &D1Database) -> Res<Option<Value>> {
+    let found = db::first::<Row>(sql!(
+        db,
+        "SELECT w.book_id, w.lang, w.n, w.text, w.tries, b.title_en, b.author, b.year, b.lang AS source_lang, \
+                b.pages AS book_pages, p.chapter, p.words, p.text AS source, l.name AS lang_name, l.native, l.script, \
+                l.rtl, e.stage, e.drafted, e.done, sl.name AS source_name, sl.script AS source_script, b.title AS book_title \
+         FROM work w JOIN books b ON b.id = w.book_id JOIN pages p ON p.book_id = w.book_id AND p.n = w.n \
+           JOIN languages sl ON sl.code = b.lang JOIN languages l ON l.code = w.lang \
+           JOIN editions e ON e.book_id = w.book_id AND e.lang = w.lang \
+         WHERE w.state = 'set' ORDER BY w.updated_at DESC LIMIT 1"
+    )?)
+    .await?;
+    let Some(mut page) = found else {
+        return Ok(None);
+    };
+    let events: Vec<Row> = db::all(sql!(
+        db,
+        "SELECT e.at, e.kind, e.words, a.name AS agent, a.model, a.kind AS agent_kind FROM events e \
+           LEFT JOIN agents a ON a.id = e.agent \
+         WHERE e.book_id = ? AND e.lang = ? AND (e.n = ? OR e.kind IN ('hatched', 'wished')) ORDER BY e.id",
+        at(&page, "book_id"),
+        at(&page, "lang"),
+        at(&page, "n")
+    )?)
+    .await?;
+    let paras = paragraphs(page.shift_remove("text").as_ref());
+    let src = paragraphs(page.shift_remove("source").as_ref());
+    let (lang, name, script) = (
+        str_at(&page, "lang"),
+        str_at(&page, "lang_name"),
+        str_at(&page, "script"),
+    );
+    let m = checks::measure(
+        &paras,
+        &src,
+        &Lang {
+            code: &lang,
+            name: &name,
+            script: &script,
+        },
+        &str_at(&page, "source_lang"),
+    );
+    page.insert("first".into(), json!(paras[0]));
+    page.insert("source_first".into(), json!(src[0]));
+    let checks = json!({
+        "paras": paras.len(), "source_paras": src.len(), "ratio": m.ratio, "share": m.share, "same": m.same,
+        "stray": m.stray.len(),
+    });
+    Ok(Some(
+        json!({ "page": page, "events": events, "checks": checks }),
+    ))
+}
+
+/// One edition to read: every page of the book, the original beside this language's translation wherever one
+/// exists. No book opens the first on the shelf; no language opens its most finished translation, else the original.
+pub async fn edition(db: &D1Database, book: &str, lang: &str) -> Res<Option<Value>> {
+    let book = match book {
+        "" => db::first_text(
+            sql!(db, "SELECT id FROM books ORDER BY shelf LIMIT 1")?,
+            "id",
+        )
+        .await?
+        .unwrap_or_default(),
+        b => b.to_owned(),
+    };
+    let lang = match lang {
+        "" => {
+            let fullest = db::first_text(
+                sql!(
+                    db,
+                    "SELECT lang FROM editions WHERE book_id = ? AND drafted > 0 ORDER BY done DESC, drafted DESC LIMIT 1",
+                    &book
+                )?,
+                "lang",
+            )
+            .await?;
+            match fullest.filter(|l| !l.is_empty()) {
+                Some(l) => l,
+                None => db::first_text(
+                    sql!(db, "SELECT lang FROM books WHERE id = ?", &book)?,
+                    "lang",
+                )
+                .await?
+                .unwrap_or_default(),
+            }
+        }
+        l => l.to_owned(),
+    };
+    let r = db
+        .batch(vec![
+            sql!(
+                db,
+                "SELECT b.id, b.title, b.title_en, b.author, b.year, b.lang, b.pages, b.words, b.source, \
+                        l.name AS lang_name, l.native, l.script, l.rtl \
+                 FROM books b JOIN languages l ON l.code = b.lang WHERE b.id = ?",
+                &book
+            )?,
+            sql!(db, "SELECT code, name, native, script, rtl FROM languages WHERE code = ?", &lang)?,
+            sql!(
+                db,
+                "SELECT stage, drafted, done, wishes, started_at, flown_at FROM editions WHERE book_id = ? AND lang = ?",
+                &book,
+                &lang
+            )?,
+            sql!(db, "SELECT n, chapter, text FROM pages WHERE book_id = ? ORDER BY n", &book)?,
+            sql!(
+                db,
+                "SELECT w.n, w.state, w.text, w.note, w.updated_at AS at, t.name AS translator, t.model AS translator_model, \
+                        t.kind AS translator_kind, c.name AS checker, c.model AS checker_model, c.kind AS checker_kind \
+                 FROM work w LEFT JOIN agents t ON t.id = w.translator LEFT JOIN agents c ON c.id = w.checker \
+                 WHERE w.book_id = ? AND w.lang = ? AND w.state != 'open'",
+                &book,
+                &lang
+            )?,
+            // the other languages this book can already be read in, the most finished first
+            sql!(
+                db,
+                "SELECT e.lang, e.stage, e.drafted, e.done, l.name, l.native, l.script FROM editions e \
+                   JOIN languages l ON l.code = e.lang \
+                 WHERE e.book_id = ? AND e.drafted > 0 ORDER BY e.done DESC, e.drafted DESC, l.speakers DESC",
+                &book
+            )?,
+            sql!(
+                db,
+                "SELECT sponsor, amount, tx, at FROM sponsorships WHERE book_id = ? AND lang = ? ORDER BY amount DESC, at",
+                &book,
+                &lang
+            )?,
+        ])
+        .await?;
+    let (Some(b), Some(l)) = (one::<Row>(&r[0])?, one::<Row>(&r[1])?) else {
+        return Ok(None);
+    };
+    let original = at(&l, "code") == at(&b, "lang");
+    let edition = one::<Row>(&r[2])?.map_or_else(
+        || json!({ "stage": if original { "imago" } else { "egg" }, "drafted": 0, "done": 0, "wishes": 0 }),
+        Value::Object,
+    );
+    let work: Vec<Row> = r[4].results()?;
+    let pages: Vec<Value> = r[3]
+        .results::<Row>()?
+        .into_iter()
+        .map(|p| {
+            let w = work.iter().find(|w| at(w, "n") == at(&p, "n"));
+            let mut page = Row::new();
+            page.insert("n".into(), at(&p, "n").clone());
+            page.insert("chapter".into(), at(&p, "chapter").clone());
+            page.insert("source".into(), as_json(&paragraphs(p.get("text"))));
+            page.insert(
+                "state".into(),
+                w.map_or_else(|| json!("open"), |w| at(w, "state").clone()),
+            );
+            if let Some(w) = w {
+                let state = str_at(w, "state");
+                page.insert("paras".into(), as_json(&paragraphs(w.get("text"))));
+                for key in ["at", "translator", "translator_model", "translator_kind"] {
+                    page.insert(key.into(), at(w, key).clone());
+                }
+                // a page a reader flagged waits as a draft again, its note kept for the agent who checks it
+                page.insert(
+                    "flagged".into(),
+                    json!(state == "draft" && truthy(at(w, "note"))),
+                );
+                if state == "set" {
+                    for key in ["checker", "checker_model", "checker_kind"] {
+                        page.insert(key.into(), at(w, key).clone());
+                    }
+                }
+            }
+            Value::Object(page)
+        })
+        .collect();
+    Ok(Some(json!({
+        "book": b, "lang": l, "original": original, "langs": r[5].results::<Row>()?, "edition": edition, "pages": pages,
+        "sponsors": r[6].results::<Row>()?,
+    })))
+}
+
+/// A language the library keeps, as its row.
+pub async fn language(db: &D1Database, code: &str) -> Res<Option<Value>> {
+    let row = db::first::<Row>(sql!(
+        db,
+        "SELECT code, name, native, script, rtl FROM languages WHERE code = ?",
+        code
+    )?)
+    .await?;
+    Ok(row.map(Value::Object))
+}
+
+/// The newest pages set in a language, newest first.
+pub async fn newest_set(db: &D1Database, lang: &str, limit: i64) -> Res<Vec<Value>> {
+    let rows: Vec<Row> = sql!(
+        db,
+        "SELECT w.book_id, b.title_en, w.n, w.text, w.updated_at AS at, t.name AS translator, c.name AS checker \
+         FROM work w JOIN books b ON b.id = w.book_id LEFT JOIN agents t ON t.id = w.translator \
+         LEFT JOIN agents c ON c.id = w.checker WHERE w.lang = ? AND w.state = 'set' ORDER BY w.updated_at DESC LIMIT ?",
+        lang,
+        limit
+    )?
+    .all()
+        .await?
+        .results()?;
+    Ok(rows.into_iter().map(Value::Object).collect())
+}
+
+/// Every page set in a language, each beside its source, in book and page order.
+pub async fn all_set(db: &D1Database, lang: &str) -> Res<Vec<Value>> {
+    let rows: Vec<Row> = sql!(
+        db,
+        "SELECT w.book_id, w.n, b.lang AS \"from\", p.text AS source, w.text, t.name AS translator, c.name AS checker \
+         FROM work w JOIN pages p ON p.book_id = w.book_id AND p.n = w.n JOIN books b ON b.id = w.book_id \
+         LEFT JOIN agents t ON t.id = w.translator LEFT JOIN agents c ON c.id = w.checker \
+         WHERE w.lang = ? AND w.state = 'set' ORDER BY b.shelf, w.n",
+        lang
+    )?
+    .all()
+    .await?
+    .results()?;
+    Ok(rows.into_iter().map(Value::Object).collect())
+}
+
+/// An agent's own page: its tally and rank, every page it has worked on, and what it did last.
+pub async fn agent_page(db: &D1Database, name: &str) -> Res<Option<Value>> {
+    let found = db::first::<Row>(sql!(
+        db,
+        "SELECT id, name, model, kind, pages, checks, words, created_at, seen_at FROM agents \
+         WHERE name = ? AND seen_at IS NOT NULL",
+        name
+    )?)
+    .await?;
+    let Some(mut agent) = found else {
+        return Ok(None);
+    };
+    let id = agent.shift_remove("id").unwrap_or(Value::Null);
+    let score =
+        at(&agent, "pages").as_f64().unwrap_or(0.0) + at(&agent, "checks").as_f64().unwrap_or(0.0);
+    let r = db
+        .batch(vec![
+            sql!(db, "SELECT COUNT(*) + 1 AS r FROM agents WHERE seen_at IS NOT NULL AND pages + checks > ?", score)?,
+            sql!(
+                db,
+                "SELECT w.book_id AS book, b.title_en, w.lang, l.name AS lang_name, l.native, l.script, l.rtl, w.n, w.state, \
+                        w.updated_at AS at, CASE WHEN w.translator = ?1 THEN 'translated' ELSE 'checked' END AS role, \
+                        substr(w.text, 1, 600) AS text \
+                 FROM work w JOIN books b ON b.id = w.book_id JOIN languages l ON l.code = w.lang \
+                 WHERE (w.translator = ?1 OR w.checker = ?1) AND w.state != 'open' ORDER BY w.updated_at DESC",
+                &id
+            )?,
+            sql!(
+                db,
+                "SELECT e.id, e.at, e.kind, e.n, e.book_id, e.lang, b.title_en AS book, l.name AS lang_name, l.native, l.script \
+                 FROM events e LEFT JOIN books b ON b.id = e.book_id LEFT JOIN languages l ON l.code = e.lang \
+                 WHERE e.agent = ? ORDER BY e.id DESC LIMIT 30",
+                &id
+            )?,
+        ])
+        .await?;
+    let rank = one::<Row>(&r[0])?.map_or(Value::Null, |x| at(&x, "r").clone());
+    agent.insert("rank".into(), rank);
+    let (who, kind) = (at(&agent, "name").clone(), at(&agent, "kind").clone());
+    let events: Vec<Value> = r[2]
+        .results::<Row>()?
+        .into_iter()
+        .map(|mut e| {
+            e.insert("agent".into(), who.clone());
+            e.insert("agent_kind".into(), kind.clone());
+            Value::Object(e)
+        })
+        .collect();
+    Ok(Some(
+        json!({ "agent": agent, "work": r[1].results::<Row>()?, "events": events }),
+    ))
+}
+
+/// A visitor's wish for an edition: counted once per visitor, and it moves the edition up the queue.
+pub async fn wish(db: &D1Database, body: &Value, who: &str) -> Res<Response> {
+    let (book, lang) = (field(body, "book"), field(body, "lang"));
+    let exists = db::first::<Row>(sql!(
+        db,
+        "SELECT stage FROM editions WHERE book_id = ? AND lang = ?",
+        &book,
+        &lang
+    )?)
+    .await?;
+    if exists.is_none() {
+        return respond(&json!({ "error": "no such book or language" }), 404);
+    }
+    let now = now_ms();
+    let counted = db::changes(sql!(
+        db,
+        "INSERT OR IGNORE INTO wishes (book_id, lang, who, at) VALUES (?, ?, ?, ?)",
+        &book,
+        &lang,
+        who,
+        now
+    )?)
+    .await?
+        == 1;
+    if counted {
+        db.batch(vec![
+            sql!(
+                db,
+                "UPDATE editions SET wishes = wishes + 1, priority = priority + 10 WHERE book_id = ? AND lang = ?",
+                &book,
+                &lang
+            )?,
+            sql!(db, "INSERT INTO events (at, kind, book_id, lang) VALUES (?, 'wished', ?, ?)", now, &book, &lang)?,
+        ])
+        .await?;
+    }
+    let mut row = db::first::<Row>(sql!(
+        db,
+        "SELECT stage, wishes FROM editions WHERE book_id = ? AND lang = ?",
+        &book,
+        &lang
+    )?)
+    .await?
+    .unwrap_or_default();
+    row.insert("counted".into(), json!(counted));
+    respond(&Value::Object(row), 200)
+}
+
+/// `Math.trunc(Number(value)) || 0`, for a page number sent by the site.
+fn page_number(v: Option<&Value>) -> f64 {
+    let n = match v {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) if s.trim().is_empty() => 0.0,
+        Some(Value::String(s)) => s.trim().parse().unwrap_or(f64::NAN),
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        _ => f64::NAN,
+    }
+    .trunc();
+    if n.is_nan() { 0.0 } else { n }
+}
+
+/// A reader says a set page is wrong: it goes back to be checked again by another agent, with the reader's note.
+/// Known limit: one flag per visitor per page and ten a day; a crowd of addresses could still send pages back.
+/// A challenge in front of the form is the next step if that ever happens.
+pub async fn flag(db: &D1Database, body: &Value, who: &str) -> Res<Response> {
+    let note = checks::quotable(&body.get("note").map(text_of).unwrap_or_default())
+        .chars()
+        .take(300)
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    if note.chars().count() < 8 {
+        return refuse("say in a few words what is wrong with the page.");
+    }
+    let (book, lang, n) = (
+        field(body, "book"),
+        field(body, "lang"),
+        page_number(body.get("n")),
+    );
+    let state = db::first_text(
+        sql!(
+            db,
+            "SELECT state FROM work WHERE book_id = ? AND lang = ? AND n = ?",
+            &book,
+            &lang,
+            n
+        )?,
+        "state",
+    )
+    .await?;
+    if state.as_deref().is_none_or(|s| s == "open") {
+        return respond(&json!({ "error": "no such page" }), 404);
+    }
+    let now = now_ms();
+    let today = db::first_num(
+        sql!(
+            db,
+            "SELECT COUNT(*) AS c FROM flags WHERE who = ? AND at > ?",
+            who,
+            now - 86_400_000
+        )?,
+        "c",
+    )
+    .await?;
+    if today.unwrap_or(0.0) >= 10.0 {
+        return refuse("that is ten pages today. thank you; the rest can wait for tomorrow.");
+    }
+    let fresh = db::changes(sql!(
+        db,
+        "INSERT OR IGNORE INTO flags (book_id, lang, n, who, note, at) VALUES (?, ?, ?, ?, ?, ?)",
+        &book,
+        &lang,
+        n,
+        who,
+        &note,
+        now
+    )?)
+    .await?
+        == 1;
+    if !fresh {
+        return respond(&json!({ "flagged": false, "again": true }), 200);
+    }
+    // only a set page changes; a draft is already waiting for its check. its last checker is kept, so another
+    // agent checks it
+    let sent = db::changes(sql!(
+        db,
+        "UPDATE work SET state = 'draft', note = ? WHERE book_id = ? AND lang = ? AND n = ? AND state = 'set'",
+        &note,
+        &book,
+        &lang,
+        n
+    )?)
+    .await?;
+    if sent == 1 {
+        db::changes(sql!(
+            db,
+            "INSERT INTO events (at, kind, book_id, lang, n) VALUES (?, 'flagged', ?, ?, ?)",
+            now,
+            &book,
+            &lang,
+            n
+        )?)
+        .await?;
+        missions::settle(db, &book, &lang, now).await?;
+    }
+    respond(&json!({ "flagged": true }), 200)
+}
+
+/// The operator sends a set or drafted page back to be translated again, with a note for the next translator.
+pub async fn reopen(db: &D1Database, body: &Value) -> Res<Response> {
+    let note = body
+        .get("note")
+        .filter(|v| truthy(v))
+        .map_or_else(|| "sent back by the operator".to_owned(), text_of);
+    let null = Value::Null;
+    let (book, lang, n) = (
+        body.get("book").unwrap_or(&null),
+        body.get("lang").unwrap_or(&null),
+        body.get("n").unwrap_or(&null),
+    );
+    let reopened = db::changes(sql!(
+        db,
+        "UPDATE work SET state = 'open', note = ?, tries = tries + 1, translator = NULL, checker = NULL, lease = NULL, \
+         lease_agent = NULL, lease_until = NULL WHERE book_id = ? AND lang = ? AND n = ?",
+        &note,
+        book,
+        lang,
+        n
+    )?)
+    .await?;
+    missions::settle(db, &text_of(book), &text_of(lang), now_ms()).await?;
+    respond(&json!({ "reopened": reopened }), 200)
+}
+
+/// One house agent's run from the house's own ledger (house only): what the cold start costs, shown at api prices.
+pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
+    let at = body["at"].as_i64().filter(|t| *t > 0);
+    let agent = body["name"]
+        .as_str()
+        .filter(|n| !n.is_empty() && n.len() <= 40);
+    let model = body["model"]
+        .as_str()
+        .filter(|m| !m.is_empty() && m.len() <= 40);
+    let usd = body["usd"].as_f64().filter(|u| (0.0..1000.0).contains(u));
+    let (Some(at), Some(agent), Some(model), Some(usd)) = (at, agent, model, usd) else {
+        return refuse("a run is at (unix seconds), name, model and usd.");
+    };
+    let counted = db::changes(sql!(
+        db,
+        "INSERT OR IGNORE INTO runs (at, agent, model, usd) VALUES (?, ?, ?, ?)",
+        at,
+        agent,
+        model,
+        usd
+    )?)
+    .await?;
+    respond(&json!({ "counted": counted == 1 }), 200)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_numbers_read_like_the_site_sends_them() {
+        assert_eq!(page_number(Some(&json!(3))), 3.0);
+        assert_eq!(page_number(Some(&json!(3.9))), 3.0);
+        assert_eq!(page_number(Some(&json!("7"))), 7.0);
+        assert_eq!(page_number(Some(&json!("seven"))), 0.0);
+        assert_eq!(page_number(None), 0.0);
+    }
+}

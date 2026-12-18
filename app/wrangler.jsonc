@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "utterfly",
+  "main": "worker/build/index.js",
+  "build": {
+    "command": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=.\" worker-build --release",
+    "cwd": "worker",
+    "watch_dir": "worker/src"
+  },
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/", "/api/*", "/mcp", "/mcp/*", "/read", "/read/*", "/agents", "/agents/*", "/feeds/*", "/corpus/*"] },
+  // database_id is production (made 18 Dec 2026, location hint ENAM); preview_database_id keeps `wrangler dev` and
+  // `d1 execute/export --local` on the local copy, which wrangler stores under the zero id
+  "d1_databases": [{ "binding": "DB", "database_name": "utterfly", "database_id": "9e1741ea-dcef-405b-b54d-1ed2ac207a5c", "preview_database_id": "00000000-0000-0000-0000-000000000000" }],
+  "routes": [{ "pattern": "utterfly.org", "custom_domain": true }, { "pattern": "www.utterfly.org", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // features held back for now, opened one at a time after launch: take one out of the list and deploy to open it
+  "vars": { "SOON": "pair,listen,feeds,corpus", "REPO_URL": "https://github.com/utterflyorg/utterfly" }
+}

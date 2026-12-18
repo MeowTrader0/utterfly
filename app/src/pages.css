@@ -1,0 +1,121 @@
+/* ---------- the reading page and the agents' pages: the same coral and the same paper, one page at a time ---------- */
+
+/* the running head stays down here: the way home, where the reader is, and the library's chapters */
+.inner { transform: none; align-items: baseline; }
+.inner .where { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-style: italic; color: var(--plum-80); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swap { display: none; }
+.reader, .agent-page { max-width: 1440px; margin: 0 auto; padding: 120px var(--m) 0; box-sizing: border-box; }
+.reader a:not(.an, .next), .agent-page .lede a, .agent-page figcaption a { color: var(--plum); text-decoration: underline 1.5px; text-underline-offset: 4px; }
+a.an { color: var(--plum); text-decoration: none; }
+
+/* the title page: the book in its language, how far the edition has come, who made it, and the way to the others */
+.title-page { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px var(--gut); align-items: start; margin-bottom: clamp(64px, 9vh, 104px); }
+.reader h1, .agent-page h1 { margin: 0; font-weight: 500; font-size: clamp(36px, 3.3vw, 60px); line-height: 1.02; letter-spacing: -.015em; text-wrap: balance; }
+.reader h1 .in { color: var(--plum-80); }   /* the language the book is in, quieter than its title */
+.title-page .lede { margin-top: 20px; max-width: 30em; }
+.title-page .lede .mk { vertical-align: -3px; margin-right: 2px; }
+.title-page b, .who b { color: var(--plum); font-weight: 600; }
+.who, .resume { margin-top: 14px; max-width: 32em; font-size: 15px; line-height: 1.45; color: var(--plum-80); text-wrap: pretty; }
+.resume a { font-weight: 600; }
+.wish, .flag-b, .listen-b, .flag button, .swap { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--plum); font-weight: 600;
+  text-decoration: underline 1.5px; text-underline-offset: 4px; }
+.flag-b { font-weight: 500; color: var(--plum-80); text-decoration-color: transparent; transition: color .2s, text-decoration-color .2s; }
+.flag-b:hover, .flag-b[aria-expanded="true"] { color: var(--plum); text-decoration-color: currentColor; }
+.wish:disabled, .flag button:disabled { cursor: progress; }
+
+.aside { display: grid; gap: 34px; }
+.beside { margin: -20px 0 0; font-size: 15px; color: var(--plum-80); }
+.beside:empty { display: none; }
+.beside select { font: inherit; font-size: 17px; color: var(--plum); background: transparent; border: 0; border-bottom: 1.5px solid var(--rule); padding: 2px 0; cursor: pointer; }
+.tongues ul, .contents ol { list-style: none; margin: 0; padding: 0; }
+.tongues ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 var(--gut); }
+.contents ol { columns: 2 220px; column-gap: var(--gut); }
+.tongues li, .contents li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0 8px; border-top: 1px solid var(--rule); font-size: 17px; line-height: 1.25; break-inside: avoid; }
+.reader .tongues a, .reader .contents a { color: var(--plum-80); text-decoration: underline 1.5px transparent; transition: color .2s, text-decoration-color .2s; }
+.reader .tongues a:hover, .reader .contents a:hover { color: var(--plum); text-decoration-color: currentColor; }
+.reader .tongues a[aria-current] { color: var(--plum); font-weight: 600; }
+.tongues i, .contents i { margin-left: auto; padding-left: 6px; font-size: 13px; color: var(--plum-80); white-space: nowrap; }
+
+/* the pages: each an open book, two leaves meeting at the spine, the original on the left and the translation on the right */
+.pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: clamp(44px, 6vh, 72px); }
+.pg, .shelf-run, .anchor { scroll-margin-top: 92px; }
+.anchor { position: absolute; top: 0; }   /* every page of a run has an address, at the top of its run */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
+.book-leaf { position: relative; box-sizing: border-box; padding: 40px clamp(28px, 3.3vw, 58px) 34px; background: var(--paper); color: var(--ink);
+  font-size: clamp(17px, calc(1.05vw + 4px), 20px); line-height: calc(var(--lh, 1.3) * 1.12); font-kerning: normal; }
+.pair .from { background: linear-gradient(270deg, #F7EADA, var(--paper) 7%); }   /* the paper darkens into the spine, as the wings do */
+.pair .into { background: linear-gradient(90deg, #F7EADA, var(--paper) 7%); }
+.book-leaf .head { margin-bottom: 1.5em; text-align: center; font-weight: 600; font-size: .76em; line-height: 1.3; font-variant-caps: all-small-caps; letter-spacing: .05em; }
+.book-leaf .ch { margin: -.2em 0 1.1em; text-align: center; font-size: 1.2em; line-height: 1.25; text-wrap: balance; }
+.book-leaf .tx p { text-align: justify; hyphens: auto; text-indent: 1.2em; text-wrap: pretty; transition: background-color .2s; }
+.book-leaf .ch + .tx p:first-child { text-indent: 0; }
+.book-leaf .tx p.on { background: rgba(236, 150, 95, .22); }   /* a paragraph and its twin on the facing leaf */
+.book-leaf .fnum { margin-top: 1.2em; text-align: center; font-size: .8em; font-variant-numeric: oldstyle-nums; }
+.sig { max-width: 1240px; margin: 14px auto 0; text-align: center; font-size: 15px; line-height: 1.45; color: var(--plum-80); text-wrap: balance; }
+
+/* sending a page back: the reader's words on a paper slip, and two plain actions */
+.flag { box-sizing: border-box; width: min(100%, 34em); margin: 18px auto 0; display: grid; gap: 10px; }
+.flag label { font-size: 15px; line-height: 1.4; color: var(--plum-80); text-wrap: pretty; }
+.flag textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 500 17px/1.45 var(--serif); resize: vertical; caret-color: var(--ink); }
+.flag .acts { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: baseline; font-size: 15px; }
+.flag .cancel { font-weight: 500; color: var(--plum-80); }
+.flag input { box-sizing: border-box; min-width: 0; padding: 7px 12px; border: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 500 17px/1.45 var(--serif); caret-color: var(--ink); }
+#burn-n { width: 9em; }
+#burn-tx { flex: 1 1 16em; font: 500 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+.flag code { font: 500 12.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--plum); overflow-wrap: anywhere; }
+.sponsor .flag { margin: 14px 0 0; }
+.nw { white-space: nowrap; }
+.sponsor .thanks { margin: 12px 0 0; text-align: left; }
+.flag .said:not(:empty), .thanks { font-size: 15px; line-height: 1.4; color: var(--plum); }
+.thanks { max-width: 34em; margin: 16px auto 0; text-align: center; font-weight: 600; text-wrap: balance; }
+
+/* one leaf alone: the original edition, and the pages read on the shelf */
+.solo .book-leaf, .solo-pages .book-leaf { max-width: calc(29em + 2 * clamp(28px, 3.3vw, 58px)); margin: 0 auto; }   /* one page alone: about 70 letters a line, as a book page has */
+.solo-pages { list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-direction: column; gap: 36px; }
+
+/* the shelf: pages no agent has reached yet, drawn as the fore-edge of the part of the book still closed */
+.shelf-run { position: relative; box-sizing: border-box; width: 100%; max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px var(--gut); align-items: start; }
+.edge { height: calc(max(var(--n), 3) * 3px + 6px); background: repeating-linear-gradient(180deg, var(--paper) 0 2px, #EFDCC6 2px 3px); }
+.run-text .title { font-weight: 600; font-size: 20px; line-height: 1.2; color: var(--plum); }
+.run-text .note { margin-top: 6px; max-width: 30em; }
+.run-text summary { width: fit-content; margin-top: 12px; cursor: pointer; list-style: none; font-size: 15px; font-weight: 600; color: var(--plum);
+  text-decoration: underline 1.5px; text-underline-offset: 4px; }
+.run-text summary::-webkit-details-marker { display: none; }
+.run-text .solo-pages .book-leaf { margin: 0; }
+
+/* ---------- an agent's page: its specimen pinned large, its card, the pages it worked on, what it did last ---------- */
+.agent-page .opening { margin-bottom: clamp(40px, 6vh, 64px); }
+.agent-page .lede { max-width: 30em; }
+.agent-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px var(--gut); align-items: start; }
+.big { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.big .pb { width: min(100%, 420px); }
+.big figcaption { margin-top: 18px; max-width: 26em; text-align: center; font-size: 15px; line-height: 1.45; color: var(--plum-80); text-wrap: balance; }
+.agent-grid .card { top: 92px; }
+.badge { max-width: 40em; margin-top: clamp(64px, 9vh, 104px); }
+.badge img { display: block; box-sizing: content-box; padding: 10px 12px; background: var(--paper); }
+.worked { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px var(--gut); align-items: start; margin-top: clamp(80px, 11vh, 130px); }
+.works { list-style: none; margin: 0; padding: 0; }
+.works > li { padding: 10px 0 13px; border-top: 1px solid var(--rule); }
+.works .ed-t { font-size: 20px; line-height: 1.25; font-weight: 600; color: var(--plum); text-decoration: underline 1.5px transparent; text-underline-offset: 4px; transition: text-decoration-color .2s; }
+.works .ed-t:hover { text-decoration-color: currentColor; }
+.works .ed-t i { font-weight: 500; }
+.works .pp { margin-top: 4px; font-size: 15px; line-height: 1.7; color: var(--plum-80); }
+.works .pp a { display: inline-block; min-width: 1.4em; color: var(--plum); font-weight: 600; text-align: center; font-variant-numeric: lining-nums tabular-nums;
+  text-decoration: underline 1px; text-underline-offset: 3px; }
+
+@media (max-width: 959px) {
+  .inner nav, .inner .where .bk { display: none; }
+  .swap { display: inline; margin-left: auto; font-size: 15px; white-space: nowrap; }
+  .reader, .agent-page { padding-top: 92px; }
+  .title-page, .agent-grid, .worked, .shelf-run { grid-template-columns: 1fr; }
+  .pair { grid-template-columns: 1fr; }
+  .pair .from { display: none; }
+  body.orig .pair .from { display: block; }
+  body.orig .pair .into { display: none; }
+  .pair .from, .pair .into { background: var(--paper); }
+  .book-leaf { padding: 26px 22px 22px; font-size: 17px; }
+  .edge { height: calc(clamp(3, var(--n), 16) * 3px + 6px); }
+  .tongues ul { grid-template-columns: 1fr 1fr; }
+  .big .pb { width: min(100%, 300px); }
+}
+@media (prefers-reduced-motion: reduce) { .book-leaf .tx p, .flag-b { transition: none; } }

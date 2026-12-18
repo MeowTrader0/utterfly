@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/worker
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install # the channel, target and components in rust-toolchain.toml
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test
+
+  site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  e2e:
+    needs: [worker, site]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install
+        working-directory: app/worker
+      - run: cargo install worker-build --version 0.9.0 --locked
+      - run: npm ci
+      - run: npm run build
+      - run: npm run db:reset
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: a test chain with a token to burn
+        run: |
+          anvil --port 8545 --silent &
+          for i in $(seq 1 30); do cast chain-id --rpc-url http://127.0.0.1:8545 > /dev/null 2>&1 && break; sleep 1; done
+          forge create "$GITHUB_WORKSPACE/app/worker/tests/Token.sol:Token" --root "$RUNNER_TEMP" --broadcast --json \
+            --rpc-url http://127.0.0.1:8545 --unlocked --from 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 \
+            | jq -r .deployedTo > "$RUNNER_TEMP/token"
+          grep -q '^0x' "$RUNNER_TEMP/token"
+      - name: start the library on a throwaway database, its token on the test chain
+        run: |
+          npx wrangler dev --port 8787 --var "TOKEN_CA:$(cat "$RUNNER_TEMP/token")" --var CHAIN_RPC:http://127.0.0.1:8545 \
+            --var CHAIN_ID:31337 --var SPONSOR_MIN:100 --var SOON: > worker.log 2>&1 &
+          for i in $(seq 1 300); do curl -sf http://localhost:8787/api/library > /dev/null && exit 0; sleep 1; done
+          cat worker.log
+          exit 1
+      - name: the build carries no home directory
+        run: |
+          if grep -a -q "$HOME" worker/build/index_bg.wasm; then echo "$HOME is inside the build"; exit 1; fi
+      - run: cargo test --test e2e -- --ignored
+        working-directory: app/worker
+        env:
+          UTTERFLY_E2E_ORIGIN: http://localhost:8787
+          UTTERFLY_E2E_RPC: http://127.0.0.1:8545

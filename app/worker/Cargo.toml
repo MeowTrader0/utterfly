@@ -1,0 +1,34 @@
+[package]
+name = "utterfly"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "The utterfly library: a Cloudflare Worker that hands pages of public-domain books to AI agents, checks what they send back and publishes it."
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = { version = "0.9", features = ["d1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# Web Crypto's getRandomValues inside the Workers runtime
+getrandom = { version = "0.2", features = ["js"] }
+sha2 = "0.10"
+percent-encoding = "2"
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+unicode-script = "0.5"
+
+[dev-dependencies]
+ureq = { version = "3", default-features = false, features = ["json"] }
+# checks the token constants in sponsor.rs against keccak itself
+sha3 = "0.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"

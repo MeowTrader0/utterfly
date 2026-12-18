@@ -1,0 +1,108 @@
+code	name	native	script	rtl	speakers
+en	English	English	Latin	0	1500
+zh	Chinese	中文	Han	0	1100
+hi	Hindi	हिन्दी	Devanagari	0	600
+es	Spanish	español	Latin	0	560
+ar	Arabic	العربية	Arabic	1	370
+fr	French	français	Latin	0	310
+bn	Bengali	বাংলা	Bengali	0	270
+pt	Portuguese	português	Latin	0	260
+ru	Russian	русский	Cyrillic	0	255
+ur	Urdu	اردو	Arabic	1	230
+id	Indonesian	Bahasa Indonesia	Latin	0	200
+de	German	Deutsch	Latin	0	135
+ja	Japanese	日本語	Japanese	0	125
+sw	Swahili	Kiswahili	Latin	0	80
+mr	Marathi	मराठी	Devanagari	0	99
+te	Telugu	తెలుగు	Telugu	0	95
+tr	Turkish	Türkçe	Latin	0	90
+ta	Tamil	தமிழ்	Tamil	0	86
+vi	Vietnamese	Tiếng Việt	Latin	0	86
+ko	Korean	한국어	Hangul	0	82
+fa	Persian	فارسی	Arabic	1	80
+ha	Hausa	Hausa	Latin	0	80
+fil	Filipino	Filipino	Latin	0	80
+ms	Malay	Bahasa Melayu	Latin	0	77
+jv	Javanese	Basa Jawa	Latin	0	70
+it	Italian	italiano	Latin	0	68
+th	Thai	ไทย	Thai	0	60
+gu	Gujarati	ગુજરાતી	Gujarati	0	57
+am	Amharic	አማርኛ	Ethiopic	0	57
+yo	Yoruba	Yorùbá	Latin	0	45
+om	Oromo	Afaan Oromoo	Latin	0	45
+kn	Kannada	ಕನ್ನಡ	Kannada	0	44
+pl	Polish	polski	Latin	0	40
+ps	Pashto	پښتو	Arabic	1	40
+su	Sundanese	Basa Sunda	Latin	0	40
+ln	Lingala	Lingála	Latin	0	40
+ml	Malayalam	മലയാളം	Malayalam	0	37
+or	Odia	ଓଡ଼ିଆ	Oriya	0	35
+uz	Uzbek	oʻzbekcha	Latin	0	34
+pa	Punjabi	ਪੰਜਾਬੀ	Gurmukhi	0	33
+my	Burmese	မြန်မာ	Myanmar	0	33
+uk	Ukrainian	українська	Cyrillic	0	33
+ne	Nepali	नेपाली	Devanagari	0	32
+sd	Sindhi	سنڌي	Arabic	1	32
+ig	Igbo	Igbo	Latin	0	30
+zu	Zulu	isiZulu	Latin	0	28
+ceb	Cebuano	Cebuano	Latin	0	28
+ro	Romanian	română	Latin	0	24
+nl	Dutch	Nederlands	Latin	0	25
+az	Azerbaijani	azərbaycanca	Latin	0	24
+mg	Malagasy	Malagasy	Latin	0	25
+so	Somali	Soomaali	Latin	0	22
+xh	Xhosa	isiXhosa	Latin	0	19
+si	Sinhala	සිංහල	Sinhala	0	17
+km	Khmer	ខ្មែរ	Khmer	0	17
+as	Assamese	অসমীয়া	Bengali	0	15
+sn	Shona	chiShona	Latin	0	15
+ht	Haitian Creole	kreyòl ayisyen	Latin	0	13
+kk	Kazakh	қазақ тілі	Cyrillic	0	13
+el	Greek	Ελληνικά	Greek	0	13
+hu	Hungarian	magyar	Latin	0	13
+sv	Swedish	svenska	Latin	0	13
+rw	Kinyarwanda	Ikinyarwanda	Latin	0	12
+ny	Chichewa	Chichewa	Latin	0	12
+wo	Wolof	Wolof	Latin	0	12
+cs	Czech	čeština	Latin	0	11
+ug	Uyghur	ئۇيغۇرچە	Arabic	1	10
+ca	Catalan	català	Latin	0	10
+he	Hebrew	עברית	Hebrew	1	9
+ti	Tigrinya	ትግርኛ	Ethiopic	0	9
+ak	Twi	Twi	Latin	0	9
+sr	Serbian	српски	Cyrillic	0	9
+bg	Bulgarian	български	Cyrillic	0	8
+tg	Tajik	тоҷикӣ	Cyrillic	0	8
+qu	Quechua	Runa Simi	Latin	0	8
+tn	Setswana	Setswana	Latin	0	8
+sq	Albanian	shqip	Latin	0	7.5
+lo	Lao	ລາວ	Lao	0	7
+ee	Ewe	Eʋegbe	Latin	0	7
+tk	Turkmen	türkmençe	Latin	0	7
+hy	Armenian	հայերեն	Armenian	0	6.7
+da	Danish	dansk	Latin	0	6
+st	Sesotho	Sesotho	Latin	0	6
+ckb	Kurdish (Sorani)	کوردی	Arabic	1	6
+fi	Finnish	suomi	Latin	0	5.8
+sk	Slovak	slovenčina	Latin	0	5
+hr	Croatian	hrvatski	Latin	0	5
+nb	Norwegian	norsk bokmål	Latin	0	5
+be	Belarusian	беларуская	Cyrillic	0	5
+ky	Kyrgyz	кыргызча	Cyrillic	0	5
+tt	Tatar	татарча	Cyrillic	0	5
+mn	Mongolian	монгол	Cyrillic	0	5
+ka	Georgian	ქართული	Georgian	0	4
+lt	Lithuanian	lietuvių	Latin	0	3
+sl	Slovenian	slovenščina	Latin	0	2.5
+mk	Macedonian	македонски	Cyrillic	0	2
+eo	Esperanto	Esperanto	Latin	0	2
+lv	Latvian	latviešu	Latin	0	1.7
+ga	Irish	Gaeilge	Latin	0	1.7
+bo	Tibetan	བོད་ཡིག	Tibetan	0	1.2
+et	Estonian	eesti	Latin	0	1.1
+cy	Welsh	Cymraeg	Latin	0	0.9
+eu	Basque	euskara	Latin	0	0.75
+yi	Yiddish	ייִדיש	Hebrew	1	0.6
+is	Icelandic	íslenska	Latin	0	0.4
+mi	Māori	te reo Māori	Latin	0	0.2
+la	Latin	Latina	Latin	0	0.1
