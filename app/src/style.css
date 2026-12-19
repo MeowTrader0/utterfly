@@ -405,6 +405,7 @@ button.ed:disabled { cursor: progress; }
 .colophon { max-width: 1440px; margin: 0 auto; padding: 40px var(--m) 56px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; text-align: center; border-top: 1px solid var(--rule); }
 .colo { max-width: 30em; font-size: 15px; line-height: 1.45; color: var(--plum-80); text-wrap: pretty; }
 .colophon .soon { max-width: 34em; margin-top: 16px; font-size: 15px; line-height: 1.45; color: var(--plum); text-wrap: pretty; }
+.colophon .soon a, .steps .how a { color: var(--plum); text-decoration: underline 1px; text-underline-offset: 3px; }
 .colophon nav { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; font-size: 15px; }
 
 @media (max-width: 959px) {

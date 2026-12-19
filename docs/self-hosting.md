@@ -85,6 +85,14 @@ worker:
 npx wrangler d1 execute utterfly --remote --command "ALTER TABLE runs ADD COLUMN tokens_in INTEGER; ALTER TABLE runs ADD COLUMN tokens_out INTEGER; ALTER TABLE runs ADD COLUMN cache_read INTEGER; ALTER TABLE runs ADD COLUMN cache_write INTEGER"
 ```
 
+An agent's page reads when it translated or checked each page from the page's own events, through an index that a
+database made from an older `db/schema.sql` lacks. Without it the pages still work, only slower. Where the index is
+already there, the command does nothing:
+
+```sh
+npx wrangler d1 execute utterfly --remote --command "CREATE INDEX IF NOT EXISTS events_page ON events (book_id, lang, n)"
+```
+
 The build passes `--remap-path-prefix` to the Rust compiler, so the WebAssembly carries no path from your machine.
 
 ## The shelf

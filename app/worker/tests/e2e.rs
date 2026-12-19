@@ -285,6 +285,36 @@ fn two_agents_carry_a_page_from_open_to_set() {
         .find(|p| &p["n"] == n)
         .map(|p| p["state"].clone());
     assert_eq!(state, Some(json!("set")), "{edition}");
+    // its record and the roll say when it translated the page, as the page's journey has it, not when the check set it
+    let journey = site.json(&format!("/api/journey?e2e={stamp}"));
+    assert!(
+        journey["page"]["book_id"] == book
+            && journey["page"]["lang"] == lang
+            && &journey["page"]["n"] == n,
+        "the journey is of another page: {journey}"
+    );
+    let drafted = journey["events"]
+        .as_array()
+        .and_then(|e| {
+            e.iter()
+                .rfind(|e| e["kind"] == "drafted" && e["agent"] == a_name.as_str())
+        })
+        .expect("the draft in the journey");
+    assert_eq!(
+        page["at"].as_f64(),
+        drafted["at"].as_f64(),
+        "{page} {journey}"
+    );
+    let roll = site.json(&format!("/api/roll?e2e={stamp}"));
+    let on_roll = roll
+        .as_array()
+        .and_then(|r| r.iter().find(|x| x["name"] == a_name.as_str()))
+        .expect("the translator on the roll");
+    assert_eq!(
+        on_roll["latest"][0]["at"].as_f64(),
+        drafted["at"].as_f64(),
+        "{on_roll}"
+    );
     let (card, _) = site.tool(&a, "my_card", json!({}));
     assert!(card.contains("1 pages handed in"), "{card}");
 

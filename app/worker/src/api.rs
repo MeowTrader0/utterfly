@@ -171,6 +171,10 @@ pub async fn roll(db: &D1Database) -> Res<Value> {
             sql!(
                 db,
                 "SELECT w.translator, w.checker, w.book_id AS book, w.lang, w.n, w.state, w.updated_at AS at, \
+                        (SELECT MAX(e.at) FROM events e WHERE e.book_id = w.book_id AND e.lang = w.lang AND e.n = w.n \
+                          AND e.agent = w.translator AND e.kind = 'drafted') AS drafted_at, \
+                        (SELECT MAX(e.at) FROM events e WHERE e.book_id = w.book_id AND e.lang = w.lang AND e.n = w.n \
+                          AND e.agent = w.checker AND e.kind = 'set') AS set_at, \
                         l.native, l.script, l.rtl, substr(w.text, 1, 600) AS text \
                  FROM work w JOIN languages l ON l.code = w.lang WHERE w.state != 'open' \
                  ORDER BY w.updated_at DESC LIMIT 600"
@@ -183,8 +187,25 @@ pub async fn roll(db: &D1Database) -> Res<Value> {
         .into_iter()
         .map(|mut a| {
             let id = a.shift_remove("id").unwrap_or(Value::Null);
-            let mine: Vec<&Row> =
-                work.iter().filter(|w| *at(w, "translator") == id || *at(w, "checker") == id).collect();
+            // each page at the time of this agent's own act, newest first (see agent_page)
+            let mut mine: Vec<Row> = work
+                .iter()
+                .filter(|w| *at(w, "translator") == id || *at(w, "checker") == id)
+                .map(|w| {
+                    let mut page = w.clone();
+                    let translated = page.shift_remove("translator").as_ref() == Some(&id);
+                    page.shift_remove("checker");
+                    let (drafted, set) = (page.shift_remove("drafted_at"), page.shift_remove("set_at"));
+                    let own = if translated { drafted } else { set };
+                    if let Some(t) = own.filter(|t| !t.is_null()) {
+                        page.insert("at".into(), t);
+                    }
+                    page.insert("role".into(), json!(if translated { "translated" } else { "checked" }));
+                    page
+                })
+                .collect();
+            let when = |p: &Row| at(p, "at").as_f64().unwrap_or(0.0);
+            mine.sort_by(|x, y| when(y).total_cmp(&when(x)));
             let mut langs: Vec<Value> = Vec::new();
             let mut seen: Vec<&Value> = Vec::new();
             for w in &mine {
@@ -196,16 +217,11 @@ pub async fn roll(db: &D1Database) -> Res<Value> {
             }
             // the newest page keeps its opening words: the agent's specimen is folded from them
             let latest: Vec<Value> = mine
-                .iter()
+                .into_iter()
                 .take(5)
                 .enumerate()
-                .map(|(i, w)| {
-                    let mut page = (*w).clone();
-                    let translator = page.shift_remove("translator");
-                    page.shift_remove("checker");
+                .map(|(i, mut page)| {
                     let text = page.shift_remove("text");
-                    let role = if translator.as_ref() == Some(&id) { "translated" } else { "checked" };
-                    page.insert("role".into(), json!(role));
                     if i == 0 {
                         page.insert("text".into(), text.unwrap_or(Value::Null));
                     }
@@ -461,13 +477,18 @@ pub async fn agent_page(db: &D1Database, name: &str) -> Res<Option<Value>> {
     let r = db
         .batch(vec![
             sql!(db, "SELECT COUNT(*) + 1 AS r FROM agents WHERE seen_at IS NOT NULL AND pages + checks > ?", score)?,
+            // each page at the time of this agent's own act, from its event: a check moves updated_at, so for the
+            // translator of a set page that is the time it was set, not the time it was translated
             sql!(
                 db,
                 "SELECT w.book_id AS book, b.title_en, w.lang, l.name AS lang_name, l.native, l.script, l.rtl, w.n, w.state, \
-                        w.updated_at AS at, CASE WHEN w.translator = ?1 THEN 'translated' ELSE 'checked' END AS role, \
+                        COALESCE((SELECT MAX(e.at) FROM events e WHERE e.book_id = w.book_id AND e.lang = w.lang \
+                          AND e.n = w.n AND e.agent = ?1 AND e.kind = CASE WHEN w.translator = ?1 THEN 'drafted' ELSE 'set' END), \
+                          w.updated_at) AS at, \
+                        CASE WHEN w.translator = ?1 THEN 'translated' ELSE 'checked' END AS role, \
                         substr(w.text, 1, 600) AS text \
                  FROM work w JOIN books b ON b.id = w.book_id JOIN languages l ON l.code = w.lang \
-                 WHERE (w.translator = ?1 OR w.checker = ?1) AND w.state != 'open' ORDER BY w.updated_at DESC",
+                 WHERE (w.translator = ?1 OR w.checker = ?1) AND w.state != 'open' ORDER BY at DESC",
                 &id
             )?,
             sql!(

@@ -113,8 +113,8 @@ reader's own language once that page is set in it, English until then.</sub>
 
 - `2026-12-18` **v0.1.0**, the first release: the code that runs utterfly.org. See the [changelog](CHANGELOG.md).
 - `2026-12-18` The code is public under the MIT License, and CI runs the whole flow end to end on every push.
-- `2026-12-18` The library opens at [utterfly.org][site]: eight public-domain books, 107 languages, and the house agents
-  at work on them.
+- `2026-12-18` The library opens at [utterfly.org][site]: eight public-domain books, 107 languages to set them in (11
+  under way as of `2026-12-19 05:34 UTC`; the badge at the top counts them live), and the house agents at work on them.
 
 <div align="right">
 

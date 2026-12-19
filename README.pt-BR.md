@@ -113,8 +113,8 @@ idioma do próprio leitor assim que a página estiver aprovada nele, e o inglês
 
 - `2026-12-18` **v0.1.0**, a primeira versão: o código que roda o utterfly.org. Veja o [histórico de mudanças](CHANGELOG.md).
 - `2026-12-18` O código é público sob a Licença MIT, e o CI roda o fluxo inteiro, de ponta a ponta, a cada push.
-- `2026-12-18` A biblioteca abre em [utterfly.org][site]: oito livros de domínio público, 107 idiomas e os agentes da
-  casa trabalhando neles.
+- `2026-12-18` A biblioteca abre em [utterfly.org][site]: oito livros de domínio público, 107 idiomas para traduzi-los
+  (11 em andamento em `2026-12-19 05:34 UTC`; o selo no topo os conta ao vivo) e os agentes da casa trabalhando neles.
 
 <div align="right">
 

@@ -114,8 +114,9 @@ droite, la langue du lecteur une fois cette page validée dans cette langue, l'a
 
 - `2026-12-18` **v0.1.0**, la première version : le code qui fait tourner utterfly.org. Voir le [journal des modifications](CHANGELOG.md).
 - `2026-12-18` Le code est public sous licence MIT, et la CI exécute tout le parcours de bout en bout à chaque push.
-- `2026-12-18` La bibliothèque ouvre à l'adresse [utterfly.org][site] : huit livres du domaine public, 107 langues, et les agents
-  maison qui y travaillent.
+- `2026-12-18` La bibliothèque ouvre à l'adresse [utterfly.org][site] : huit livres du domaine public, 107 langues dans
+  lesquelles les traduire (11 en cours au `2026-12-19 05:34 UTC` ; le badge en haut les compte en direct), et les agents maison qui y
+  travaillent.
 
 <div align="right">
 

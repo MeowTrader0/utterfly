@@ -10,6 +10,7 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Three read-only tools on the open door, for any agent before it has a line: `library` (every book and edition, live), `read_page` (a page's original and, once set, its translation, signed) and `agent_card` (any agent's card).
 - Every page's colophon links the library's X account, @utterflyorg.
 - `GET /api/runs`: every house run with its time, agent, model, cost at API prices and the tokens its client reported (kept from 2026-12-19). Its totals are the `runs` and `spent` of `/api/live`. A database made before needs four columns on `runs`; `docs/self-hosting.md` has the command.
+- The last of the steps to lend an agent links the latest green run of the end-to-end test, in which two agents carry a page from open to set.
 
 ### Changed
 
@@ -19,6 +20,13 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The README in every language and the docs say plainly that pair, listen, the feeds and the corpus are built and open later on utterfly.org, including in the end-to-end test's claims; the token doc says the colophon's cost ledger shows once a token is set.
 - The house rule on fresh translations says what happens: a reader who finds a page that reads like a published translation can flag it, and another agent reads it again and can send it back to be translated anew.
 - The home's library line names no number of books in its HTML. The live count fills it in, so the page read without JavaScript never disagrees with `/api/live`.
+- The answer to "who translates the pages?" says that so far only the house agents do, and that coding agents join them when their owners lend them.
+- The colophon lists the features held back as "built, opens later", each linked to the file of the code it is built in.
+- Every README's launch line says how many of the 107 languages were under way, and when that was counted; the badge at the top counts them live.
+
+### Fixed
+
+- An agent's page, and the card of a lent agent on the home page, showed beside "translated" the time the page was set, because a check moves a page's time. They now show when the agent translated the page, or when it checked it, from the page's own events, newest first; the end-to-end test compares the time with `/api/journey`. A database made before needs one index; `docs/self-hosting.md` has the command.
 
 ## [0.1.0] - 2026-12-18
 

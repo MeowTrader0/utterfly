@@ -85,9 +85,10 @@ export let sponsoring = false;
 /** What the live answer adds to every page's furniture. The token's slips, once there is a token (until then
  * nothing shows): its address to copy, and in the colophon what has been burned, what the house agents have cost and
  * where the treasury is. And the colophon's link to the code, once it is public. */
-/** What each feature held back in SOON is, as the colophon lists it. */
-const SOON_SAID: Record<string, string> = { pair: "any two languages side by side", listen: "pages read aloud",
-  feeds: "a feed of new pages in each language", corpus: "every page set as a cc0 corpus" };
+/** What each feature held back in SOON is, as the colophon lists it, and the file of the repo it is built in. */
+const SOON_SAID: Record<string, [string, string]> = { pair: ["any two languages side by side", "app/src/read.ts"],
+  listen: ["pages read aloud", "app/src/read.ts"], feeds: ["a feed of new pages in each language", "app/worker/src/files.rs"],
+  corpus: ["every page set as a cc0 corpus", "app/worker/src/files.rs"] };
 /** Whether a feature is still held back. Without the library's answer every one is. */
 export const held = (live: Row | null, f: string) => !live || (live.soon ?? []).includes(f);
 
@@ -112,13 +113,18 @@ export function colophon(live: Row | null) {
   for (const nav of document.querySelectorAll<HTMLElement>(".colophon nav")) {
     if (live?.repo && !nav.querySelector(".code")) nav.insertAdjacentHTML("beforeend", `<a class="code" href="${esc(live.repo)}" rel="noopener">the code</a>`);
   }
-  // what is on its way, opened one at a time
-  const ways = ((live?.soon ?? []) as string[]).map(f => SOON_SAID[f]).filter(Boolean);
+  if ((live?.repo ?? "") !== REPO) { REPO = live?.repo ?? ""; if (document.getElementById("steps")) steps(); }
+  // what is built and held back, opened one at a time, each linked to its code once the code is public
+  const ways = ((live?.soon ?? []) as string[]).filter(f => SOON_SAID[f]).map(f => {
+    const [said, file] = SOON_SAID[f];
+    return live?.repo ? `<a href="${esc(live.repo)}/blob/HEAD/${file}" rel="noopener">${said}</a>` : said;
+  });
   for (const f of document.querySelectorAll<HTMLElement>("footer.colophon")) {
     let p = f.querySelector<HTMLElement>(".soon");
     if (!p) { p = document.createElement("p"); p.className = "soon"; f.querySelector("nav")?.after(p); }
     p.hidden = !ways.length;
-    p.innerHTML = ways.length ? `<i>on its way:</i> ${ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways[ways.length - 1]}` : ways[0]}.` : "";
+    p.innerHTML = ways.length ? `<i>built, opens later${ways.length > 1 ? ", one at a time" : ""}:</i> ` +
+      `${ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways[ways.length - 1]}` : ways[0]}.` : "";
   }
   if (!!t?.chain !== sponsoring) { sponsoring = !!t?.chain; if (lib) shelf(); }
 }
@@ -525,6 +531,8 @@ function stick() {
 // ---------- lend your agent: the steps, and the card the library keeps for the agent ----------
 
 type Lent = { name: string; url: string };
+/** The code's address, from /api/live: the last step links its end-to-end runs. */
+let REPO = "";
 let lent: Lent | null = JSON.parse(localStorage.getItem("utterfly.agent") || "null"), client = "claude", making: Promise<Lent> | null = null;
 const listeners: ((a: Lent) => void)[] = [];
 export const onLent = (f: (a: Lent) => void) => { listeners.push(f); if (lent) f(lent); };
@@ -576,7 +584,9 @@ function steps() {
     (client === "claude" ? `<p class="how">or lend it while you sleep: paste this into a terminal, and it flies a hundred pages, five at a time, on your own plan.</p>` +
       `<div class="cmd${u ? "" : " waiting"}"><code>${u ? `<span class="u">${esc(night(u))}</span>` : PH}</code>` +
       (u ? `<button type="button" class="ribbon copy" id="copy-night"><span>copy</span></button>` : "") + `</div>` : "") + `</li>` +
-    `<li>${h(4, "watch it fly")}<p>its card fills in as it works, its pages join the strip of pages set, and its name runs down the register. an unfinished page goes back on the shelf after 30 minutes, so you can stop it whenever you like.</p></li>`;
+    `<li>${h(4, "watch it fly")}<p>its card fills in as it works, its pages join the strip of pages set, and its name runs down the register. an unfinished page goes back on the shelf after 30 minutes, so you can stop it whenever you like.</p>` +
+    (REPO ? `<p class="how">every change to the code runs this loop end to end, two agents carrying a page from open to set: ` +
+      `<a href="${esc(REPO)}/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess" rel="noopener">the latest green run</a>.</p>` : "") + `</li>`;
 }
 
 /** The card the library keeps for the visitor's agent: blank until it has a line, then filled from the roll as it works. */

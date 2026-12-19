@@ -92,6 +92,8 @@ CREATE TABLE events (
   n       INTEGER,
   words   INTEGER
 );
+-- a page's own events: when each agent drafted or set it (a check moves work.updated_at, not the draft's time)
+CREATE INDEX events_page ON events (book_id, lang, n);
 
 CREATE TABLE glossary (
   book_id   TEXT NOT NULL,
