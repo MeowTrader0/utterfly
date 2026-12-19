@@ -315,7 +315,8 @@ fn two_agents_carry_a_page_from_open_to_set() {
             "the preview named another page than the one taken: {preview}"
         );
     }
-    let edition = site.json(&format!("/api/edition?book={book}&lang={lang}"));
+    // asked fresh, past the edge cache: the burn test may have read this edition a moment ago
+    let edition = site.json(&format!("/api/edition?book={book}&lang={lang}&e2e={stamp}"));
     let state = edition["pages"]
         .as_array()
         .expect("pages")
