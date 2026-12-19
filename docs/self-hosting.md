@@ -56,6 +56,7 @@ Worker variables, in `app/wrangler.jsonc` or with `--var` on `wrangler dev`:
 | --- | --- |
 | `SOON` | The features still held back, comma-separated: `pair`, `listen`, `feeds`, `corpus`. The site names them in every colophon as on their way and hides their controls, and the worker answers their addresses with a 404. Unset or empty, everything is open. On utterfly.org all four are built and held back; each opens later, one at a time. |
 | `REPO_URL` | The source code, linked from every colophon. |
+| `BEFORE_LEDGER` | What happened before the first run on `/api/runs` began, in words. `/api/runs` says it beside the pages handed in before then, and `/api/journey` beside a page's events from before then. A new library leaves it out; utterfly.org says how its first day went. |
 | `TOKEN_CA`, `TOKEN_TICKER`, `TOKEN_URL` | The token's address, ticker and a page about it. Unset: no token anywhere. |
 | `CHAIN_RPC`, `CHAIN_ID` | The node the worker reads burns from (kept on the server) and the chain wallets must be on. Unset: no sponsoring. |
 | `SPONSOR_MIN` | The fewest whole tokens a sponsorship burns (1 if unset). |

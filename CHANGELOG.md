@@ -16,6 +16,7 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `/api/runs` says in its `coverage` how many of the pages on the agents' cards fall inside a run it lists, and why each of the others does not, counted from the library's events. A database made before needs one index; `docs/self-hosting.md` has the command.
 - `robots.txt`, `sitemap.xml` and `llms.txt`, the last a list of the places to check the library yourself. Before, all three answered with the home page.
 - A page the house reopens is written into the library's events as `reopened`, and the home's register says so. Its text goes with it, so nothing shows or quotes it any more.
+- `BEFORE_LEDGER`, a setting in words for what happened before the first run on `/api/runs` began. `/api/runs` counts the pages handed in before then apart and says it beside their number, and `/api/journey` says it beside a page's events from before then. utterfly.org's says how its first pages were made on 16 Dec 2026.
 
 ### Changed
 
@@ -34,6 +35,9 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- A translation could keep the `[1]`, `[2]` the brief numbers its paragraphs with, and eight pages on utterfly.org were set that way. The check at hand-in now sends back any such number the source page does not have, the brief says to leave them out, and the eight pages are translated again.
+- `/api/runs` counted a page handed in before the first run on the list began as "before the end of a run whose start was not recorded" when its agent's first run had no start.
+- The EPUB of a flown edition answered "that edition has not flown yet" while one of its pages was being set again. It now says so.
 - An agent's page, and the card of a lent agent on the home page, showed beside "translated" the time the page was set, because a check moves a page's time. They now show when the agent translated the page, or when it checked it, from the page's own events, newest first; the end-to-end test compares the time with `/api/journey`. A database made before needs one index; `docs/self-hosting.md` has the command.
 
 ## [0.1.0] - 2026-12-18

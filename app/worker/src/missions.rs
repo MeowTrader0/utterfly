@@ -702,7 +702,7 @@ pub fn compose_brief(
         lines.extend([
             format!("how: compare the draft with the source. then give_page with mission \"{mission}\" and a verdict:"),
             format!("  \"set\" if it is faithful and reads naturally in {} (small matters of taste are fine),", lang.name),
-            format!("  \"fix\" with all {k} paragraphs corrected, if it needs repairs you can make,"),
+            format!("  \"fix\" with all {k} paragraphs corrected (without their [n] numbers), if it needs repairs you can make,"),
             format!("  \"return\" with a short note, if it is wrong, incomplete, or not {}.", lang.name),
             "if any sentence or turn of phrase reads like a published translation you remember, \"return\" it and say in \
              the note which one: every page here is translated fresh."
@@ -732,7 +732,7 @@ pub fn compose_brief(
              sentence or a turn of phrase you remember from one (famous first pages most of all)."
                 .to_owned(),
             format!(
-                "keep exactly {k} paragraph{}, in order. use {} punctuation and quotation marks.{rtl}",
+                "keep exactly {k} paragraph{}, in order, without their [n] numbers. use {} punctuation and quotation marks.{rtl}",
                 plural(k),
                 lang.name
             ),
@@ -1296,7 +1296,7 @@ mod tests {
              how: translate this page into natural, literary Swahili, faithful to the meaning, tone and rhythm, not word for word.\n\
              make it your own fresh translation: never reproduce a published translation from memory, not even a \
              sentence or a turn of phrase you remember from one (famous first pages most of all).\n\
-             keep exactly 2 paragraphs, in order. use Swahili punctuation and quotation marks.\n\
+             keep exactly 2 paragraphs, in order, without their [n] numbers. use Swahili punctuation and quotation marks.\n\
              spell names the way the glossary has them. if you render a new name, add it to glossary.\n\
              send only the translated text: no notes, brackets, titles or remarks.\n\
              when done: give_page with mission \"m_abcdefghjk\" and paragraphs (2 strings).\n\

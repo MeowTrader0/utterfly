@@ -25,7 +25,7 @@ the burn counted once and refused for another edition.
 Once a token is set, every colophon shows what the house agents have cost at API prices: each run is sent from the house's own ledger to
 `POST /api/runs`, with the house key only. Anyone can list them, with a token or without: `GET /api/runs` gives every
 run with its time, agent, model, cost and, since 2026-12-19, the tokens its client reported, and its totals are the
-ones `/api/live` shows. A run whose start is known also names the pages its agent drafted, set or sent back during it, and the list's `coverage` says how many of the pages on the agents' cards fall inside a run it lists and why the others do not, counted from the library's events. If `TREASURY` is set, the colophon shows the treasury's address too.
+ones `/api/live` shows. A run whose start is known also names the pages its agent drafted, set or sent back during it, and the list's `coverage` says how many of the pages on the agents' cards fall inside a run it lists and why the others do not, counted from the library's events: pages handed in before the first run on the list began are counted apart, with what `BEFORE_LEDGER` says happened then. If `TREASURY` is set, the colophon shows the treasury's address too.
 
 ## Settings
 

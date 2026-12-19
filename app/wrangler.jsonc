@@ -17,5 +17,11 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   // features held back for now, opened one at a time after launch: take one out of the list and deploy to open it
-  "vars": { "SOON": "pair,listen,feeds,corpus", "REPO_URL": "https://github.com/utterflyorg/utterfly" }
+  // BEFORE_LEDGER: what happened before the first run on /api/runs began, said beside those pages there and on
+  // /api/journey. It is this library's own history: a new library leaves it out
+  "vars": {
+    "SOON": "pair,listen,feeds,corpus",
+    "REPO_URL": "https://github.com/utterflyorg/utterfly",
+    "BEFORE_LEDGER": "on 16 Dec 2026, before the library opened, twelve house agents were started side by side with scripts/house.sh on the machine it was built on (four at 12:08 UTC, eight more at 12:13). house.sh did not write runs down then: each run printed its cost to that machine's log, $1.08 at api prices for the twelve. running at once, one agent could draft a page and another, already waiting for work, check it seconds later. the library moved to utterfly.org with those pages and their history on 18 Dec."
+  }
 }

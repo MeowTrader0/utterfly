@@ -237,8 +237,9 @@ pub async fn roll(db: &D1Database) -> Res<Value> {
 }
 
 /// How a page flies: the record of the last page another agent set, from its edition hatching to the check, and
-/// the numbers the automatic checks judged it by.
-pub async fn journey(db: &D1Database) -> Res<Option<Value>> {
+/// the numbers the automatic checks judged it by. `before` (BEFORE_LEDGER) is what happened before the first run on
+/// `/api/runs` began; the record says it beside any of its events that came earlier.
+pub async fn journey(db: &D1Database, before: Option<&str>) -> Res<Option<Value>> {
     let found = db::first::<Row>(sql!(
         db,
         "SELECT w.book_id, w.lang, w.n, w.text, w.tries, b.title_en, b.author, b.year, b.lang AS source_lang, \
@@ -286,9 +287,24 @@ pub async fn journey(db: &D1Database) -> Res<Option<Value>> {
         "paras": paras.len(), "source_paras": src.len(), "ratio": m.ratio, "share": m.share, "same": m.same,
         "stray": m.stray.len(),
     });
-    Ok(Some(
-        json!({ "page": page, "events": events, "checks": checks }),
-    ))
+    let mut out = json!({ "page": page, "events": events, "checks": checks });
+    if let Some(before) = before {
+        let began = db::first::<Row>(sql!(db, LEDGER_BEGAN)?)
+            .await?
+            .unwrap_or_default();
+        let at_ms = at(&began, "ms").as_f64().unwrap_or(0.0);
+        let earlier = events
+            .iter()
+            .filter(|e| at(e, "at").as_f64().is_some_and(|t| t < at_ms))
+            .count();
+        if earlier > 0 {
+            out["note"] = json!(format!(
+                "{earlier} of these events came before the first run on /api/runs began ({}): {before}",
+                str_at(&began, "said")
+            ));
+        }
+    }
+    Ok(Some(out))
 }
 
 /// One edition to read: every page of the book, the original beside this language's translation wherever one
@@ -750,8 +766,14 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
 /// known). The latest 1000, those ended before `before` (milliseconds) for the ones further back, and only one
 /// agent's with `agent`; the totals count every run. `coverage` says how many of the pages on the agents' cards (every
 /// drafted, set and returned event) fall inside a run on the list, and why the others do not: each is placed by the
-/// first run of its agent to end after it.
-pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> Res<Value> {
+/// first run of its agent to end after it, unless it came before the first run on the list began; `history`
+/// (BEFORE_LEDGER) says what happened then.
+pub async fn runs(
+    db: &D1Database,
+    before: Option<f64>,
+    agent: Option<&str>,
+    history: Option<&str>,
+) -> Res<Value> {
     let r = db
         .batch(vec![
             sql!(
@@ -774,6 +796,7 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
             sql!(
                 db,
                 "SELECT COUNT(*) AS counted, COALESCE(SUM(why = 'in'), 0) AS in_runs, \
+                   COALESCE(SUM(why = 'before_ledger'), 0) AS before_ledger, \
                    COALESCE(SUM(why = 'before_first_run'), 0) AS before_first_run, \
                    COALESCE(SUM(why = 'start_not_recorded'), 0) AS start_not_recorded, \
                    COALESCE(SUM(why = 'between_runs'), 0) AS between_runs, \
@@ -783,6 +806,7 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
                  FROM (SELECT CASE \
                      WHEN nr.started IS NOT NULL AND e.at >= nr.started * 1000 THEN 'in' \
                      WHEN a.kind != 'house' THEN 'lent_agents' \
+                     WHEN e.at < (SELECT MIN(COALESCE(f.started, f.at)) * 1000 FROM runs f) THEN 'before_ledger' \
                      WHEN nr.at IS NULL THEN 'after_last_run' \
                      WHEN nr.started IS NULL THEN 'start_not_recorded' \
                      WHEN nr.at = (SELECT MIN(f.at) FROM runs f WHERE f.agent = a.name) THEN 'before_first_run' \
@@ -793,6 +817,7 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
                    WHERE e.kind IN ('drafted', 'set', 'returned') AND (?1 IS NULL OR a.name = ?1))",
                 agent
             )?,
+            sql!(db, LEDGER_BEGAN)?,
         ])
         .await?;
     let total = one::<Row>(&r[0])?.unwrap_or_default();
@@ -809,6 +834,7 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
     let c = one::<Row>(&r[2])?.unwrap_or_default();
     let count = |k: &str| at(&c, k).as_f64().unwrap_or(0.0) as i64;
     let why: Vec<(&str, i64)> = [
+        "before_ledger",
         "before_first_run",
         "start_not_recorded",
         "between_runs",
@@ -818,26 +844,46 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
     .into_iter()
     .map(|k| (k, count(k)))
     .collect();
+    let began = one::<Row>(&r[3])?.unwrap_or_default();
+    let ledger = Ledger {
+        began: str_at(&began, "said"),
+        no_start: count("no_start"),
+        history,
+    };
     let coverage = json!({
         "counted": count("counted"),
         "in_runs": count("in_runs"),
         "outside": count("counted") - count("in_runs"),
         "why": why.iter().map(|(k, n)| (k.to_string(), json!(n))).collect::<serde_json::Map<_, _>>(),
-        "said": coverage_said(agent, count("counted"), count("in_runs"), &why, count("no_start")),
+        "ledger_began": began.get("ms"),
+        "said": coverage_said(agent, count("counted"), count("in_runs"), &why, &ledger),
     });
     Ok(
         json!({ "runs": total.get("runs"), "spent": total.get("spent"), "coverage": coverage, "list": list }),
     )
 }
 
-/// The coverage in words, from its numbers alone.
+/// When the first run on `/api/runs` began, in milliseconds and in words; nothing while the list is empty.
+const LEDGER_BEGAN: &str = "SELECT MIN(COALESCE(started, at)) * 1000 AS ms, \
+    strftime('%Y-%m-%d %H:%M:%S UTC', MIN(COALESCE(started, at)), 'unixepoch') AS said FROM runs";
+
+/// What the coverage's words need besides its numbers: when the list began, how many runs have no start, and what
+/// happened before the list (BEFORE_LEDGER).
+struct Ledger<'a> {
+    began: String,
+    no_start: i64,
+    history: Option<&'a str>,
+}
+
+/// The coverage in words, from its numbers and the ledger's own dates alone.
 fn coverage_said(
     agent: Option<&str>,
     counted: i64,
     inside: i64,
     why: &[(&str, i64)],
-    no_start: i64,
+    ledger: &Ledger,
 ) -> String {
+    let no_start = ledger.no_start;
     let whose = agent.map_or_else(
         || "the agents' cards add".to_owned(),
         |a| format!("{a}'s card adds"),
@@ -855,6 +901,7 @@ fn coverage_said(
         .iter()
         .filter(|(_, n)| *n > 0)
         .map(|(k, n)| match *k {
+            "before_ledger" => format!("{n} came before the first run on this list began ({})", ledger.began),
             "before_first_run" => format!("{n} came before their agent's first run on this list"),
             "start_not_recorded" => format!(
                 "{n} before the end of a run whose start was not recorded ({no_start} run{} {} none)",
@@ -885,7 +932,16 @@ fn coverage_said(
             "{inside} of them fall between the start and the end of a run listed here. the other {out} do not: {list}."
         ),
     };
-    format!("{head} {tail}")
+    let earlier = why
+        .iter()
+        .find(|(k, _)| *k == "before_ledger")
+        .map_or(0, |(_, n)| *n);
+    match ledger.history {
+        Some(history) if earlier > 0 => {
+            format!("{head} {tail} the {earlier} before that: {history}")
+        }
+        _ => format!("{head} {tail}"),
+    }
 }
 
 #[cfg(test)]
@@ -894,7 +950,13 @@ mod tests {
 
     #[test]
     fn coverage_says_what_its_numbers_say() {
+        let ledger = |no_start, history| Ledger {
+            began: "2026-12-17 07:41:14 UTC".to_owned(),
+            no_start,
+            history,
+        };
         let why = [
+            ("before_ledger", 0),
             ("before_first_run", 53),
             ("start_not_recorded", 31),
             ("between_runs", 7),
@@ -902,26 +964,55 @@ mod tests {
             ("lent_agents", 0),
         ];
         assert_eq!(
-            coverage_said(None, 428, 337, &why, 2),
+            coverage_said(None, 428, 337, &why, &ledger(2, None)),
             "the agents' cards add up to 428 pages handed in and checked. 337 of them fall between the start and the \
              end of a run listed here. the other 91 do not: 53 came before their agent's first run on this list, 31 \
              before the end of a run whose start was not recorded (2 runs have none), and 7 between two runs of the \
              same agent, from a run that wrote no row here."
         );
+        // what came before the list is said beside its number, and only then
+        let early = [("before_ledger", 75), ("between_runs", 7)];
+        assert_eq!(
+            coverage_said(
+                None,
+                447,
+                365,
+                &early,
+                &ledger(0, Some("a day of test runs."))
+            ),
+            "the agents' cards add up to 447 pages handed in and checked. 365 of them fall between the start and the \
+             end of a run listed here. the other 82 do not: 75 came before the first run on this list began \
+             (2026-12-17 07:41:14 UTC) and 7 between two runs of the same agent, from a run that wrote no row here. \
+             the 75 before that: a day of test runs."
+        );
+        assert!(
+            coverage_said(
+                None,
+                9,
+                9,
+                &early[1..],
+                &ledger(0, Some("a day of test runs."))
+            )
+            .ends_with(
+                "every one of them falls between the start and the end of a run listed here."
+            )
+        );
         let lent = [("before_first_run", 0), ("lent_agents", 1)];
         assert_eq!(
-            coverage_said(Some("e2e-b"), 1, 0, &lent, 0),
+            coverage_said(Some("e2e-b"), 1, 0, &lent, &ledger(0, None)),
             "e2e-b's card adds up to 1 pages handed in and checked. none of them falls between the start and the end \
              of a run listed here: 1 by lent agents, as the house lists only its own runs."
         );
         let two = [("between_runs", 2), ("after_last_run", 1)];
-        assert!(coverage_said(None, 9, 6, &two, 0).ends_with(
+        assert!(coverage_said(None, 9, 6, &two, &ledger(0, None)).ends_with(
             "the other 3 do not: 2 between two runs of the same agent, from a run that wrote no row here and 1 after \
              their agent's latest run here: a run still going, or one that wrote no row."
         ));
-        assert!(coverage_said(Some("e2e-a"), 1, 1, &lent, 0).ends_with(
-            "every one of them falls between the start and the end of a run listed here."
-        ));
+        assert!(
+            coverage_said(Some("e2e-a"), 1, 1, &lent, &ledger(0, None)).ends_with(
+                "every one of them falls between the start and the end of a run listed here."
+            )
+        );
     }
 
     #[test]

@@ -256,6 +256,23 @@ fn two_agents_carry_a_page_from_open_to_set() {
         failed && said.contains("source"),
         "a copy of the source went through: {said}"
     );
+    // the numbers the brief gives its paragraphs are not part of the page
+    let numbered: Vec<String> = filler(&source)
+        .iter()
+        .enumerate()
+        .map(|(i, p)| format!("[{}] {p}", i + 1))
+        .collect();
+    let (said, failed) = site.tool(
+        &a,
+        "give_page",
+        json!({ "mission": mission, "paragraphs": numbered }),
+    );
+    assert!(
+        brief.contains("without their [n] numbers")
+            && failed
+            && said.contains("drop the paragraph numbers [1]"),
+        "a page kept the brief's paragraph numbers: {said}"
+    );
     let (said, failed) = site.tool(
         &a,
         "give_page",

@@ -306,13 +306,17 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, url: &Url) -> Res<Res
             return cached(url, ctx, 10, async {
                 let agent = param("agent");
                 let agent = Some(agent.as_str()).filter(|a| !a.is_empty());
-                respond(&api::runs(&db, number(&param("before")), agent).await?, 200)
+                let history = var(env, "BEFORE_LEDGER");
+                respond(
+                    &api::runs(&db, number(&param("before")), agent, history.as_deref()).await?,
+                    200,
+                )
             })
             .await;
         }
         "/api/journey" => {
             return cached(url, ctx, 10, async {
-                match api::journey(&db).await? {
+                match api::journey(&db, var(env, "BEFORE_LEDGER").as_deref()).await? {
                     Some(journey) => respond(&journey, 200),
                     None => respond(&json!({ "error": "no page has flown yet" }), 404),
                 }
@@ -450,7 +454,13 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, url: &Url) -> Res<Res
         if let Some(lang) = lang.strip_suffix(".epub") {
             let ed = api::edition(&db, &book, lang).await?.unwrap_or_default();
             let Some(file) = files::epub(&ed, &url.origin().ascii_serialization()) else {
-                return respond(&json!({ "error": "that edition has not flown yet" }), 404);
+                // a book flies once and keeps the date; a page of it sent back is set again before the file is
+                let error = if ed["edition"]["flown_at"].is_number() {
+                    "this edition has flown, but one of its pages is being set again: its EPUB is back once it is"
+                } else {
+                    "that edition has not flown yet"
+                };
+                return respond(&json!({ "error": error }), 404);
             };
             let res = Response::from_bytes(file)?;
             res.headers().set("Content-Type", "application/epub+zip")?;

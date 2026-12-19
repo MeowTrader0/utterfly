@@ -32,6 +32,11 @@ static MARKUP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)https?://|www\.|</?[a-z][^>]*>|```|<<<|>>>").expect("valid pattern")
 });
 
+/// A paragraph number the way the mission's brief writes them ("[2]"), in the brackets and digits a model may copy
+/// it in.
+static NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\[［【]\s*(\d{1,3})\s*[\]］】]").expect("valid pattern"));
+
 static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)https?://\S+").expect("valid pattern"));
 
@@ -267,6 +272,24 @@ pub fn problems(
     if CHATTER.is_match(&m.all) {
         out.push("send only the translated text, with no notes or remarks around it.".to_owned());
     }
+    // the brief numbers the paragraphs; a number the source page does not have came from there
+    let key = |c: &regex::Captures| c[1].nfkc().collect::<String>();
+    let kept: HashSet<String> = NUMBER
+        .captures_iter(&source.join("\n"))
+        .map(|c| key(&c))
+        .collect();
+    let mut numbers: Vec<&str> = NUMBER
+        .captures_iter(&m.all)
+        .filter(|c| !kept.contains(&key(c)))
+        .filter_map(|c| c.get(0).map(|n| n.as_str()))
+        .collect();
+    numbers.dedup();
+    if !numbers.is_empty() {
+        out.push(format!(
+            "drop the paragraph numbers {}: the mission numbers its paragraphs, the source page does not.",
+            numbers.iter().take(6).copied().collect::<Vec<_>>().join(", ")
+        ));
+    }
     if let Some(share) = m.share {
         let floor = if lang.script == "Latin" { 0.85 } else { 0.6 };
         if share < floor {
@@ -407,6 +430,31 @@ mod tests {
             "“我出了什么事？”他想。",
         ]);
         assert!(any(&problems(&zh, &source(), &ZH, "de"), "full-width"));
+    }
+
+    #[test]
+    fn paragraph_numbers_from_the_brief_are_caught() {
+        let numbered: Vec<String> = swahili()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("[{}] {p}", i + 1))
+            .collect();
+        assert!(any(
+            &problems(&numbered, &source(), &SW, "de"),
+            "numbers [1], [2]:"
+        ));
+        // full-width, the way a Chinese page may carry one
+        let zh = v(&[
+            "［１］一天早晨，Gregor Samsa从不安的睡梦中醒来，发现自己变成了一只巨大的甲虫。",
+            "“我出了什么事？”他想。",
+        ]);
+        assert!(any(&problems(&zh, &source(), &ZH, "de"), "numbers ［１］:"));
+        // a mark the source page has may stay
+        let marked = |page: Vec<String>| vec![format!("{} [1]", page[0]), page[1].clone()];
+        assert_eq!(
+            problems(&marked(swahili()), &marked(source()), &SW, "de"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
