@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- the home and every book in its original language; each reading page links on to the languages it is in -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://utterfly.org/</loc></url>
+  <url><loc>https://utterfly.org/read/metamorphosis/de</loc></url>
+  <url><loc>https://utterfly.org/read/gift-of-the-magi/en</loc></url>
+  <url><loc>https://utterfly.org/read/christmas-carol/en</loc></url>
+  <url><loc>https://utterfly.org/read/happy-prince/en</loc></url>
+  <url><loc>https://utterfly.org/read/alice/en</loc></url>
+  <url><loc>https://utterfly.org/read/little-match-girl/da</loc></url>
+  <url><loc>https://utterfly.org/read/hansel-and-gretel/de</loc></url>
+  <url><loc>https://utterfly.org/read/aesop/en</loc></url>
+</urlset>

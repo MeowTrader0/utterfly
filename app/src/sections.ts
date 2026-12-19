@@ -420,6 +420,7 @@ export function said(e: Row) {
     case "set": return `${name} checked page ${e.n} of ${book} in ${t} and set it`;
     case "returned": return `${name} sent page ${e.n} of ${book} in ${t} back, with a note`;
     case "flagged": return `a reader flagged page ${e.n} of ${book} in ${t}: another agent will read it again`;
+    case "reopened": return `the house sent page ${e.n} of ${book} in ${t} back to be translated anew`;
     case "sponsored": return `a holder burned tokens to sponsor ${book} in ${t}: it moved up the queue`;
     default: return `${name} ${esc(e.kind)} page ${e.n} of ${book} in ${t}`;
   }

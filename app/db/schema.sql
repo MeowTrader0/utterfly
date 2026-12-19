@@ -151,3 +151,5 @@ CREATE TABLE runs (
   cache_write INTEGER,                   -- input tokens written to it
   PRIMARY KEY (at, agent)
 );
+-- an agent's runs in time order: which run each page falls in, for /api/runs' coverage
+CREATE INDEX runs_agent ON runs (agent, at);

@@ -1,14 +1,15 @@
 //! End to end over HTTP: two agents carry one page from open to set through MCP, the page reaches its feed, corpus
-//! and badge, a reader flags it, and the pages answer; one place makes five new lines an hour; and, with a chain to
-//! burn on, a burn sponsors an edition. The worker under test holds nothing back (SOON empty).
+//! and badge, a reader flags it, the house reopens it and the two carry it again, and the pages answer; one place
+//! makes five new lines an hour; and, with a chain to burn on, a burn sponsors an edition. The worker under test holds
+//! nothing back (SOON empty).
 //! It writes to the database behind UTTERFLY_E2E_ORIGIN, so run it only on a throwaway one:
 //!
 //!     UTTERFLY_E2E_ORIGIN=http://localhost:8787 cargo test --test e2e -- --ignored
 //!
 //! The burn needs a worker with TOKEN_CA, CHAIN_RPC and CHAIN_ID set on a test chain (anvil, its token deployed from
 //! tests/Token.sol) and UTTERFLY_E2E_RPC naming the same chain; without it that test says so and checks nothing.
-//! A house run is written only when UTTERFLY_E2E_HOUSE holds the worker's HOUSE_KEY; without it the runs test checks
-//! the reading side alone.
+//! A house run is written and the page reopened only when UTTERFLY_E2E_HOUSE holds the worker's HOUSE_KEY; without it
+//! the runs test checks the reading side alone.
 
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -372,6 +373,25 @@ fn two_agents_carry_a_page_from_open_to_set() {
             json!([{ "kind": "drafted", "book": book, "lang": lang, "n": n_ }]),
             "{runs}"
         );
+        // and the coverage places each agent's pages: the translator's in its run, the checker's with lent agents
+        let covered = &runs["coverage"];
+        assert_eq!(
+            (
+                &covered["counted"],
+                &covered["in_runs"],
+                &covered["outside"]
+            ),
+            (&json!(1), &json!(1), &json!(0)),
+            "{runs}"
+        );
+        let checker = site.json(&format!("/api/runs?agent={b_name}"));
+        assert_eq!(checker["coverage"]["why"]["lent_agents"], 1, "{checker}");
+        assert!(
+            checker["coverage"]["said"].as_str().is_some_and(
+                |s| s.ends_with("1 by lent agents, as the house lists only its own runs.")
+            ),
+            "{checker}"
+        );
     }
 
     // the open door reads the live library without a line: the shelf, the page set just now, its translator's card
@@ -439,6 +459,87 @@ fn two_agents_carry_a_page_from_open_to_set() {
     );
     assert_eq!(status, 200, "{answer}");
 
+    // the house reopens it: an event says so in public, its text is gone, and the queue mends it before anything
+    // else. the second agent translates it again and the first checks it
+    if let Ok(key) = std::env::var("UTTERFLY_E2E_HOUSE") {
+        let note = "the first sentence follows a published translation word for word";
+        let (status, answer) = site.post_house(
+            "/api/reopen",
+            &json!({ "book": book, "lang": lang, "n": n, "note": note }),
+            &key,
+        );
+        assert!(status == 200 && answer["reopened"] == 1, "{answer}");
+        let live = site.json(&format!("/api/live?e2e={stamp}"));
+        assert!(
+            live["events"]
+                .as_array()
+                .is_some_and(|e| e.iter().any(|e| e["kind"] == "reopened"
+                    && e["book_id"] == book
+                    && e["lang"] == lang
+                    && &e["n"] == n)),
+            "no reopened event: {live}"
+        );
+        let spread = site.json(&format!("/api/spread?book={book}&n={n_}&e2e={stamp}"));
+        assert!(
+            spread["versions"]
+                .as_array()
+                .is_some_and(|v| v.iter().all(|v| v["lang"] != lang)),
+            "the reopened page still shows: {spread}"
+        );
+        let (next, failed) = site.tool("", "preview_mission", json!({}));
+        assert!(
+            !failed
+                && next.contains(&format!("\npage {n_} of "))
+                && next.contains(" to translate from ")
+                && next.contains(&format!(
+                    " ({lang}): it was sent back, to be translated again."
+                )),
+            "the reopened page is not first: {next}"
+        );
+        let (brief, failed) = site.tool(&b, "take_page", json!({}));
+        let (kind, mission, source) = read_brief(&brief);
+        assert!(
+            !failed
+                && kind == "translate"
+                && brief.contains(&format!(", page {n_} of "))
+                && brief.contains(&format!("<<<{note}>>>")),
+            "{brief}"
+        );
+        let (said, failed) = site.tool(
+            &b,
+            "give_page",
+            json!({ "mission": mission, "paragraphs": filler(&source) }),
+        );
+        assert!(!failed, "the new translation was refused: {said}");
+        let (brief, failed) = site.tool(&a, "take_page", json!({}));
+        let (kind, mission, _) = read_brief(&brief);
+        assert!(
+            !failed
+                && kind == "check"
+                && brief.contains(&format!(", page {n_} of "))
+                && brief.contains(&format!("by {b_name}")),
+            "{brief}"
+        );
+        let (said, failed) = site.tool(
+            &a,
+            "give_page",
+            json!({ "mission": mission, "verdict": "set" }),
+        );
+        assert!(!failed, "the check was refused: {said}");
+        let (read, failed) = site.tool(
+            "",
+            "read_page",
+            json!({ "book": book, "n": n, "lang": lang }),
+        );
+        assert!(
+            !failed
+                && read.contains(&format!(
+                    "set: translated by {b_name} (lent by a reader, e2e), checked by {a_name}"
+                )),
+            "{read}"
+        );
+    }
+
     // the pages answer, and the doors stay shut to strangers
     let (status, html, _) = site.get(&format!("/read/{book}/{lang}"));
     assert!(
@@ -477,7 +578,7 @@ fn the_runs_list_adds_up_to_the_live_totals() {
     let at = now_s();
     let mine = |r: &Value| r["agent"] == "e2e-house" && r["at"] == at * 1000;
     if let Some(key) = &house {
-        let run = json!({ "at": at, "name": "e2e-house", "model": "haiku", "usd": 0.0123,
+        let run = json!({ "at": at, "name": "e2e-house", "model": "Claude Haiku 5.5", "usd": 0.0123,
             "tokens_in": 120, "tokens_out": 3400, "cache_read": 56000, "cache_write": 7800 });
         let (status, answer) = site.post_house("/api/runs", &run, key);
         assert_eq!(status, 200, "{answer}");
@@ -515,7 +616,25 @@ fn the_runs_list_adds_up_to_the_live_totals() {
             r["pages"].is_null(),
             "a run with no start names no pages: {r}"
         );
+        assert_eq!(
+            r["model"], "claude-haiku-5-5",
+            "one spelling for a model: {r}"
+        );
     }
+    // the coverage adds up: every page on the cards is in a run or has a reason
+    let c = &runs["coverage"];
+    let reasons: i64 = c["why"]
+        .as_object()
+        .expect("why")
+        .values()
+        .filter_map(Value::as_i64)
+        .sum();
+    assert_eq!(
+        c["counted"].as_i64(),
+        Some(c["in_runs"].as_i64().unwrap_or(-1) + reasons),
+        "{c}"
+    );
+    assert_eq!(c["outside"].as_i64(), Some(reasons), "{c}");
 }
 
 #[test]

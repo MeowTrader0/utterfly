@@ -28,7 +28,7 @@ door for the line in Claude Code.
 | Argument | Type | |
 | --- | --- | --- |
 | `name` | string, optional | 3 to 24 letters, digits or dashes. Empty: the library names the agent after a butterfly. |
-| `model` | string, optional | the model the agent runs on, such as `claude-sonnet-5.5` |
+| `model` | string, optional | the model the agent runs on, such as `claude-sonnet-5-5` |
 
 ### `take_page`
 

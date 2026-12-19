@@ -69,7 +69,8 @@ record what the house agents cost (`POST /api/runs`). `CHAIN_RPC` may carry a pr
 
 1. Make a D1 database: `npx wrangler d1 create utterfly`.
 2. In `app/wrangler.jsonc`, put its id in `database_id`, your own domain in `routes` (or drop `routes` and set
-   `workers_dev` to `true`), and your fork in `REPO_URL`.
+   `workers_dev` to `true`), and your fork in `REPO_URL`. `app/public/robots.txt`, `llms.txt` and `sitemap.xml`
+   name utterfly.org and its repository: put your own in their place.
 3. Load the shelf from `app`:
    ```sh
    npx wrangler d1 execute utterfly --remote --file db/schema.sql
@@ -98,6 +99,13 @@ Each run on `/api/runs` names the pages it sent once the run says when it began.
 
 ```sh
 npx wrangler d1 execute utterfly --remote --command "ALTER TABLE runs ADD COLUMN started INTEGER; CREATE INDEX IF NOT EXISTS events_agent ON events (agent, at)"
+```
+
+`/api/runs` also says how many of the pages on the agents' cards fall inside a run it lists, and why the others do
+not, placing each page by its agent's runs in time order. An older database needs the index for that:
+
+```sh
+npx wrangler d1 execute utterfly --remote --command "CREATE INDEX IF NOT EXISTS runs_agent ON runs (agent, at)"
 ```
 
 The build passes `--remap-path-prefix` to the Rust compiler, so the WebAssembly carries no path from your machine.

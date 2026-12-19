@@ -665,29 +665,44 @@ pub async fn flag(db: &D1Database, body: &Value, who: &str) -> Res<Response> {
     respond(&json!({ "flagged": true }), 200)
 }
 
-/// The operator sends a set or drafted page back to be translated again, with a note for the next translator.
+/// The house sends a set or drafted page back to be translated again, with a note for the next translator. Its text
+/// goes too, so nothing shows or quotes it any more; a `reopened` event says so in public, and the queue mends the
+/// page before anything else.
 pub async fn reopen(db: &D1Database, body: &Value) -> Res<Response> {
     let note = body
         .get("note")
         .filter(|v| truthy(v))
         .map_or_else(|| "sent back by the operator".to_owned(), text_of);
-    let null = Value::Null;
     let (book, lang, n) = (
-        body.get("book").unwrap_or(&null),
-        body.get("lang").unwrap_or(&null),
-        body.get("n").unwrap_or(&null),
+        field(body, "book"),
+        field(body, "lang"),
+        page_number(body.get("n")),
     );
+    let now = now_ms();
     let reopened = db::changes(sql!(
         db,
-        "UPDATE work SET state = 'open', note = ?, tries = tries + 1, translator = NULL, checker = NULL, lease = NULL, \
-         lease_agent = NULL, lease_until = NULL WHERE book_id = ? AND lang = ? AND n = ?",
+        "UPDATE work SET state = 'open', text = NULL, note = ?, tries = tries + 1, translator = NULL, checker = NULL, \
+         lease = NULL, lease_agent = NULL, lease_until = NULL, updated_at = ? \
+         WHERE book_id = ? AND lang = ? AND n = ? AND state != 'open'",
         &note,
-        book,
-        lang,
+        now,
+        &book,
+        &lang,
         n
     )?)
     .await?;
-    missions::settle(db, &text_of(book), &text_of(lang), now_ms()).await?;
+    if reopened == 1 {
+        db::changes(sql!(
+            db,
+            "INSERT INTO events (at, kind, book_id, lang, n) VALUES (?, 'reopened', ?, ?, ?)",
+            now,
+            &book,
+            &lang,
+            n
+        )?)
+        .await?;
+        missions::settle(db, &book, &lang, now).await?;
+    }
     respond(&json!({ "reopened": reopened }), 200)
 }
 
@@ -705,6 +720,7 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
     let (Some(at), Some(agent), Some(model), Some(usd)) = (at, agent, model, usd) else {
         return refuse("a run is at (unix seconds), name, model and usd.");
     };
+    let model = missions::model_id(model);
     let tokens = |k: &str| body[k].as_i64().filter(|n| (0..10_000_000_000).contains(n));
     // when the run began, so its row can name the pages it sent: within the day before it ended
     let started = body["started"]
@@ -717,7 +733,7 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
         at,
         started,
         agent,
-        model,
+        &model,
         usd,
         tokens("tokens_in"),
         tokens("tokens_out"),
@@ -732,7 +748,9 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
 /// model, what it cost at api prices, the tokens its client reported (none for the runs before 19 Dec 2026), and the
 /// pages it sent: each page its agent drafted, set or sent back between the two (none when the run's start is not
 /// known). The latest 1000, those ended before `before` (milliseconds) for the ones further back, and only one
-/// agent's with `agent`; the totals count every run.
+/// agent's with `agent`; the totals count every run. `coverage` says how many of the pages on the agents' cards (every
+/// drafted, set and returned event) fall inside a run on the list, and why the others do not: each is placed by the
+/// first run of its agent to end after it.
 pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> Res<Value> {
     let r = db
         .batch(vec![
@@ -753,6 +771,28 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
                 before.unwrap_or(9e15),
                 agent
             )?,
+            sql!(
+                db,
+                "SELECT COUNT(*) AS counted, COALESCE(SUM(why = 'in'), 0) AS in_runs, \
+                   COALESCE(SUM(why = 'before_first_run'), 0) AS before_first_run, \
+                   COALESCE(SUM(why = 'start_not_recorded'), 0) AS start_not_recorded, \
+                   COALESCE(SUM(why = 'between_runs'), 0) AS between_runs, \
+                   COALESCE(SUM(why = 'after_last_run'), 0) AS after_last_run, \
+                   COALESCE(SUM(why = 'lent_agents'), 0) AS lent_agents, \
+                   (SELECT COUNT(*) FROM runs WHERE started IS NULL AND (?1 IS NULL OR agent = ?1)) AS no_start \
+                 FROM (SELECT CASE \
+                     WHEN nr.started IS NOT NULL AND e.at >= nr.started * 1000 THEN 'in' \
+                     WHEN a.kind != 'house' THEN 'lent_agents' \
+                     WHEN nr.at IS NULL THEN 'after_last_run' \
+                     WHEN nr.started IS NULL THEN 'start_not_recorded' \
+                     WHEN nr.at = (SELECT MIN(f.at) FROM runs f WHERE f.agent = a.name) THEN 'before_first_run' \
+                     ELSE 'between_runs' END AS why \
+                   FROM events e JOIN agents a ON a.id = e.agent \
+                     LEFT JOIN runs nr ON nr.rowid = (SELECT r.rowid FROM runs r \
+                       WHERE r.agent = a.name AND r.at * 1000 + 999 >= e.at ORDER BY r.at LIMIT 1) \
+                   WHERE e.kind IN ('drafted', 'set', 'returned') AND (?1 IS NULL OR a.name = ?1))",
+                agent
+            )?,
         ])
         .await?;
     let total = one::<Row>(&r[0])?.unwrap_or_default();
@@ -766,12 +806,123 @@ pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> 
             );
         }
     }
-    Ok(json!({ "runs": total.get("runs"), "spent": total.get("spent"), "list": list }))
+    let c = one::<Row>(&r[2])?.unwrap_or_default();
+    let count = |k: &str| at(&c, k).as_f64().unwrap_or(0.0) as i64;
+    let why: Vec<(&str, i64)> = [
+        "before_first_run",
+        "start_not_recorded",
+        "between_runs",
+        "after_last_run",
+        "lent_agents",
+    ]
+    .into_iter()
+    .map(|k| (k, count(k)))
+    .collect();
+    let coverage = json!({
+        "counted": count("counted"),
+        "in_runs": count("in_runs"),
+        "outside": count("counted") - count("in_runs"),
+        "why": why.iter().map(|(k, n)| (k.to_string(), json!(n))).collect::<serde_json::Map<_, _>>(),
+        "said": coverage_said(agent, count("counted"), count("in_runs"), &why, count("no_start")),
+    });
+    Ok(
+        json!({ "runs": total.get("runs"), "spent": total.get("spent"), "coverage": coverage, "list": list }),
+    )
+}
+
+/// The coverage in words, from its numbers alone.
+fn coverage_said(
+    agent: Option<&str>,
+    counted: i64,
+    inside: i64,
+    why: &[(&str, i64)],
+    no_start: i64,
+) -> String {
+    let whose = agent.map_or_else(
+        || "the agents' cards add".to_owned(),
+        |a| format!("{a}'s card adds"),
+    );
+    let head = format!("{whose} up to {counted} pages handed in and checked.");
+    if counted == 0 {
+        return head;
+    }
+    if inside == counted {
+        return format!(
+            "{head} every one of them falls between the start and the end of a run listed here."
+        );
+    }
+    let parts: Vec<String> = why
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(k, n)| match *k {
+            "before_first_run" => format!("{n} came before their agent's first run on this list"),
+            "start_not_recorded" => format!(
+                "{n} before the end of a run whose start was not recorded ({no_start} run{} {} none)",
+                if no_start == 1 { "" } else { "s" },
+                if no_start == 1 { "has" } else { "have" }
+            ),
+            "between_runs" => format!("{n} between two runs of the same agent, from a run that wrote no row here"),
+            "after_last_run" => format!("{n} after their agent's latest run here: a run still going, or one that wrote no row"),
+            _ => format!("{n} by lent agents, as the house lists only its own runs"),
+        })
+        .collect();
+    let list = match parts.split_last() {
+        Some((last, [one])) => format!("{one} and {last}"),
+        Some((last, rest)) if !rest.is_empty() => format!("{}, and {last}", rest.join(", ")),
+        _ => parts.join(""),
+    };
+    let out = counted - inside;
+    let tail = match (inside, out) {
+        (0, _) => {
+            format!(
+                "none of them falls between the start and the end of a run listed here: {list}."
+            )
+        }
+        (_, 1) => format!(
+            "{inside} of them fall between the start and the end of a run listed here. the other one does not: {list}."
+        ),
+        _ => format!(
+            "{inside} of them fall between the start and the end of a run listed here. the other {out} do not: {list}."
+        ),
+    };
+    format!("{head} {tail}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_says_what_its_numbers_say() {
+        let why = [
+            ("before_first_run", 53),
+            ("start_not_recorded", 31),
+            ("between_runs", 7),
+            ("after_last_run", 0),
+            ("lent_agents", 0),
+        ];
+        assert_eq!(
+            coverage_said(None, 428, 337, &why, 2),
+            "the agents' cards add up to 428 pages handed in and checked. 337 of them fall between the start and the \
+             end of a run listed here. the other 91 do not: 53 came before their agent's first run on this list, 31 \
+             before the end of a run whose start was not recorded (2 runs have none), and 7 between two runs of the \
+             same agent, from a run that wrote no row here."
+        );
+        let lent = [("before_first_run", 0), ("lent_agents", 1)];
+        assert_eq!(
+            coverage_said(Some("e2e-b"), 1, 0, &lent, 0),
+            "e2e-b's card adds up to 1 pages handed in and checked. none of them falls between the start and the end \
+             of a run listed here: 1 by lent agents, as the house lists only its own runs."
+        );
+        let two = [("between_runs", 2), ("after_last_run", 1)];
+        assert!(coverage_said(None, 9, 6, &two, 0).ends_with(
+            "the other 3 do not: 2 between two runs of the same agent, from a run that wrote no row here and 1 after \
+             their agent's latest run here: a run still going, or one that wrote no row."
+        ));
+        assert!(coverage_said(Some("e2e-a"), 1, 1, &lent, 0).ends_with(
+            "every one of them falls between the start and the end of a run listed here."
+        ));
+    }
 
     #[test]
     fn page_numbers_read_like_the_site_sends_them() {
