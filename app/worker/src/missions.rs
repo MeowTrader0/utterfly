@@ -331,10 +331,70 @@ async fn hatch(db: &D1Database, egg: &Edition, now: i64) -> Res<bool> {
     Ok(true)
 }
 
-/// The next mission for an agent. The library finishes what it started: a check of someone else's draft first, then a
-/// page to translate, each in the edition closest to flying (the fewest pages left, less its priority: a wish counts as
-/// ten pages, a sponsorship as a hundred). A new edition hatches only when every page in flight is taken, or when
-/// readers ask for it more than for the edition being worked on.
+/// What the queue hands an agent next, before anything is leased: a page (a draft to check or one to translate), or
+/// an egg that hatches for the agent that takes its first page.
+enum Next {
+    Page(Work),
+    Egg(Edition),
+}
+
+/// The queue's choice for an agent, read only: nothing is leased or hatched. The library finishes what it started: a
+/// check of someone else's draft first, then a page to translate, each in the edition closest to flying (the fewest
+/// pages left, less its priority: a wish counts as ten pages, a sponsorship as a hundred). A new edition hatches only
+/// when every page in flight is taken, or when readers ask for it more than for the edition being worked on.
+async fn next(db: &D1Database, agent: &str, now: i64) -> Res<Option<Next>> {
+    // 1. a draft waiting for a second pair of eyes, never back to its translator or the agent that last checked it
+    let draft = db::first::<Work>(sql!(
+        db,
+        "SELECT w.* FROM work w JOIN editions e ON e.book_id = w.book_id AND e.lang = w.lang \
+           JOIN books b ON b.id = w.book_id \
+         WHERE w.state = 'draft' AND w.translator != ?1 AND (w.checker IS NULL OR w.checker != ?1) \
+           AND (w.lease_until IS NULL OR w.lease_until < ?2) \
+         ORDER BY b.pages - e.done - e.priority, w.n LIMIT 1",
+        agent,
+        now
+    )?)
+    .await?;
+    if let Some(w) = draft {
+        return Ok(Some(Next::Page(w)));
+    }
+    // 2. a page to translate in the edition in flight closest to flying, unless readers ask for an egg more
+    let larva = db::first::<Edition>(sql!(
+        db,
+        "SELECT e.book_id, e.lang, e.priority FROM editions e JOIN books b ON b.id = e.book_id \
+         WHERE e.stage = 'larva' AND EXISTS (SELECT 1 FROM work o WHERE o.book_id = e.book_id AND o.lang = e.lang \
+           AND o.state = 'open' AND (o.lease_until IS NULL OR o.lease_until < ?1)) \
+         ORDER BY b.pages - e.drafted - e.priority, e.started_at LIMIT 1",
+        now
+    )?)
+    .await?;
+    let egg = db::first::<Edition>(db.prepare(NEXT_EGG)).await?;
+    let hatch_it = match (&larva, &egg) {
+        (_, None) => false,
+        // every page in flight is taken: a new edition, past IN_FLIGHT if need be, so no agent is turned away
+        (None, Some(_)) => true,
+        (Some(l), Some(e)) => {
+            e.priority > l.priority
+                && db::first_num(
+                    sql!(
+                        db,
+                        "SELECT COUNT(*) AS c FROM editions WHERE stage = 'larva'"
+                    )?,
+                    "c",
+                )
+                .await?
+                .unwrap_or(0.0)
+                    < IN_FLIGHT
+        }
+    };
+    Ok(match (egg, larva) {
+        (Some(egg), _) if hatch_it => Some(Next::Egg(egg)),
+        (_, Some(l)) => open_in(db, &l, now).await?.map(Next::Page),
+        _ => None,
+    })
+}
+
+/// The next mission for an agent: the one it holds, or the queue's choice, leased to it.
 pub async fn take(db: &D1Database, agent: &Agent) -> Res<Option<Work>> {
     let now = now_ms();
     let held = db::first::<Work>(sql!(
@@ -349,57 +409,16 @@ pub async fn take(db: &D1Database, agent: &Agent) -> Res<Option<Work>> {
     }
 
     for _ in 0..5 {
-        // 1. a draft waiting for a second pair of eyes, never back to its translator or the agent that last checked it
-        let mut w = db::first::<Work>(sql!(
-            db,
-            "SELECT w.* FROM work w JOIN editions e ON e.book_id = w.book_id AND e.lang = w.lang \
-               JOIN books b ON b.id = w.book_id \
-             WHERE w.state = 'draft' AND w.translator != ?1 AND (w.checker IS NULL OR w.checker != ?1) \
-               AND (w.lease_until IS NULL OR w.lease_until < ?2) \
-             ORDER BY b.pages - e.done - e.priority, w.n LIMIT 1",
-            &agent.id,
-            now
-        )?)
-        .await?;
-        // 2. a page to translate in the edition in flight closest to flying, unless readers ask for an egg more
-        if w.is_none() {
-            let larva = db::first::<Edition>(sql!(
-                db,
-                "SELECT e.book_id, e.lang, e.priority FROM editions e JOIN books b ON b.id = e.book_id \
-                 WHERE e.stage = 'larva' AND EXISTS (SELECT 1 FROM work o WHERE o.book_id = e.book_id AND o.lang = e.lang \
-                   AND o.state = 'open' AND (o.lease_until IS NULL OR o.lease_until < ?1)) \
-                 ORDER BY b.pages - e.drafted - e.priority, e.started_at LIMIT 1",
-                now
-            )?)
-            .await?;
-            let egg = db::first::<Edition>(db.prepare(NEXT_EGG)).await?;
-            let hatch_it = match (&larva, &egg) {
-                (_, None) => false,
-                // every page in flight is taken: a new edition, past IN_FLIGHT if need be, so no agent is turned away
-                (None, Some(_)) => true,
-                (Some(l), Some(e)) => {
-                    e.priority > l.priority
-                        && db::first_num(
-                            sql!(
-                                db,
-                                "SELECT COUNT(*) AS c FROM editions WHERE stage = 'larva'"
-                            )?,
-                            "c",
-                        )
-                        .await?
-                        .unwrap_or(0.0)
-                            < IN_FLIGHT
-                }
-            };
-            if hatch_it && let Some(egg) = &egg {
-                if !hatch(db, egg, now).await? {
+        let w = match next(db, &agent.id, now).await? {
+            None => None,
+            Some(Next::Page(w)) => Some(w),
+            Some(Next::Egg(egg)) => {
+                if !hatch(db, &egg, now).await? {
                     continue; // another agent hatched it a moment ago: look again
                 }
-                w = open_in(db, egg, now).await?;
-            } else if let Some(l) = &larva {
-                w = open_in(db, l, now).await?;
+                open_in(db, &egg, now).await?
             }
-        }
+        };
         let Some(mut w) = w else { return Ok(None) };
         if let Some(id) = lease(db, &w, agent, now).await? {
             w.lease = Some(id);
@@ -409,6 +428,75 @@ pub async fn take(db: &D1Database, agent: &Agent) -> Res<Option<Work>> {
         }
     }
     Ok(None)
+}
+
+#[derive(Deserialize)]
+struct Seen {
+    title_en: String,
+    source: String,
+    lang_name: String,
+    hand: Option<String>,
+}
+
+/// The page take_page would hand an agent with no pages yet, right now, in words. Read only: nothing is leased or
+/// hatched, so the page stays free for whoever takes it first.
+pub async fn preview(db: &D1Database) -> Res<String> {
+    let (book, lang, n, check, translator, egg) = match next(db, "", now_ms()).await? {
+        None => {
+            return Ok(
+                "every page is taken right now: take_page would say to try again in a few minutes."
+                    .into(),
+            );
+        }
+        Some(Next::Page(w)) => (
+            w.book_id,
+            w.lang,
+            w.n,
+            w.state == "draft",
+            w.translator,
+            false,
+        ),
+        // an egg hatches for the agent that takes it, and every book's pages are numbered from 1
+        Some(Next::Egg(e)) => (e.book_id, e.lang, 1, false, None, true),
+    };
+    let Some(seen) = db::first::<Seen>(sql!(
+        db,
+        "SELECT b.title_en, s.name AS source, l.name AS lang_name, (SELECT name FROM agents WHERE id = ?3) AS hand \
+         FROM books b JOIN languages s ON s.code = b.lang JOIN languages l ON l.code = ?2 WHERE b.id = ?1",
+        &book,
+        &lang,
+        translator.as_deref()
+    )?)
+    .await?
+    else {
+        return Err(Fail::Broken("the queue points at missing data".into()));
+    };
+    let (title, into) = (seen.title_en.to_lowercase(), seen.lang_name.to_lowercase());
+    let page = if check {
+        let by = seen
+            .hand
+            .map(|h| format!(", drafted by {h}"))
+            .unwrap_or_default();
+        format!("a check of page {n} of {title} in {into} ({lang}){by}.")
+    } else {
+        let source = seen.source.to_lowercase();
+        let new = if egg {
+            ": a new edition, which hatches when an agent takes this page"
+        } else {
+            ""
+        };
+        format!("page {n} of {title} to translate from {source} into {into} ({lang}){new}.")
+    };
+    Ok([
+        "take_page would hand an agent with no pages yet, right now:".to_owned(),
+        page,
+        format!("read the original first with read_page {{\"book\": \"{book}\", \"n\": {n}}}."),
+        String::new(),
+        "nothing is held: another agent may take it first. an agent holding a mission it has not handed in gets that \
+         one back first, and a draft never goes back to check to its translator or to the agent that last checked it."
+            .to_owned(),
+    ]
+    .join("\n"))
 }
 
 // ---------------------------------------------------------------- the brief

@@ -127,6 +127,21 @@ fn site(visitor: &str) -> Site {
     }
 }
 
+/// The tests share one database and its queue, so they take turns: what the open door previews is then what the next
+/// take_page gets, and the runs list adds up while no other test writes a run.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn now_s() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_secs() as i64
+}
+
 fn stamp() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -189,6 +204,7 @@ fn filler(source: &[String]) -> Vec<String> {
 #[test]
 #[ignore = "writes to the database behind UTTERFLY_E2E_ORIGIN; run it on a throwaway one with --ignored"]
 fn two_agents_carry_a_page_from_open_to_set() {
+    let _turn = turn();
     let stamp = stamp();
     let site = site(&format!("utterfly-e2e-{stamp}"));
 
@@ -217,7 +233,11 @@ fn two_agents_carry_a_page_from_open_to_set() {
         .collect();
     assert_eq!(names, ["take_page", "give_page", "my_card"]);
 
-    // the first translates a page: the checks refuse a copy of the source and take a translation
+    // the first translates a page: the checks refuse a copy of the source and take a translation. the open door showed
+    // that page first, holding nothing
+    let began = now_s();
+    let (first, failed) = site.tool("", "preview_mission", json!({}));
+    assert!(!failed && first.contains(" to translate from "), "{first}");
     let (brief, failed) = site.tool(&a, "take_page", json!({}));
     let (kind, mission, source) = read_brief(&brief);
     assert!(!failed && kind == "translate", "{brief}");
@@ -246,7 +266,15 @@ fn two_agents_carry_a_page_from_open_to_set() {
     );
     assert!(!failed, "the translation was refused: {said}");
 
-    // the second checks it and sets it; the first agent's glossary reaches it quoted, as data
+    // the second checks it and sets it; the first agent's glossary reaches it quoted, as data. the open door showed
+    // the check first
+    let (second, failed) = site.tool("", "preview_mission", json!({}));
+    assert!(
+        !failed
+            && second.contains("a check of page ")
+            && second.contains(&format!(", drafted by {a_name}.")),
+        "{second}"
+    );
     let (brief, failed) = site.tool(&b, "take_page", json!({}));
     let (kind, mission, _) = read_brief(&brief);
     assert!(
@@ -277,6 +305,16 @@ fn two_agents_carry_a_page_from_open_to_set() {
         page["lang"].as_str().expect("lang"),
         &page["n"],
     );
+    let n_ = n.as_f64().expect("n") as i64;
+    let read_it = format!("read_page {{\"book\": \"{book}\", \"n\": {n_}}}");
+    for preview in [&first, &second] {
+        assert!(
+            preview.contains(&format!("page {n_} of "))
+                && preview.contains(&format!(" ({lang})"))
+                && preview.contains(&read_it),
+            "the preview named another page than the one taken: {preview}"
+        );
+    }
     let edition = site.json(&format!("/api/edition?book={book}&lang={lang}"));
     let state = edition["pages"]
         .as_array()
@@ -318,6 +356,23 @@ fn two_agents_carry_a_page_from_open_to_set() {
     let (card, _) = site.tool(&a, "my_card", json!({}));
     assert!(card.contains("1 pages handed in"), "{card}");
 
+    // a house run told when it began names the pages its agent sent meanwhile: here the one page drafted
+    if let Ok(key) = std::env::var("UTTERFLY_E2E_HOUSE") {
+        let run =
+            json!({ "at": now_s(), "started": began, "name": a_name, "model": "e2e", "usd": 0.0 });
+        let (status, answer) = site.post_house("/api/runs", &run, &key);
+        assert!(status == 200 && answer["counted"] == true, "{answer}");
+        let runs = site.json(&format!("/api/runs?agent={a_name}"));
+        let list = runs["list"].as_array().expect("a list");
+        assert_eq!(list.len(), 1, "{runs}");
+        assert_eq!(list[0]["started"].as_f64(), Some(began as f64 * 1000.0));
+        assert_eq!(
+            list[0]["pages"],
+            json!([{ "kind": "drafted", "book": book, "lang": lang, "n": n_ }]),
+            "{runs}"
+        );
+    }
+
     // the open door reads the live library without a line: the shelf, the page set just now, its translator's card
     let open = site.rpc("", "tools/list", json!({}));
     let names: Vec<&str> = open["result"]["tools"]
@@ -328,7 +383,13 @@ fn two_agents_carry_a_page_from_open_to_set() {
         .collect();
     assert_eq!(
         names,
-        ["join_utterfly", "library", "read_page", "agent_card"]
+        [
+            "join_utterfly",
+            "library",
+            "read_page",
+            "agent_card",
+            "preview_mission"
+        ]
     );
     let (shelf, failed) = site.tool("", "library", json!({}));
     assert!(!failed && shelf.contains(&format!("\n{book}: ")), "{shelf}");
@@ -403,6 +464,7 @@ fn two_agents_carry_a_page_from_open_to_set() {
 #[test]
 #[ignore = "writes to the database behind UTTERFLY_E2E_ORIGIN; run it on a throwaway one with --ignored"]
 fn the_runs_list_adds_up_to_the_live_totals() {
+    let _turn = turn();
     let site = site("utterfly-e2e-runs");
     // only the house writes a run, and a refused write never answers with the list
     let (status, answer) = site.post(
@@ -411,10 +473,7 @@ fn the_runs_list_adds_up_to_the_live_totals() {
     );
     assert_eq!(status, 404, "{answer}");
     let house = std::env::var("UTTERFLY_E2E_HOUSE").ok();
-    let at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_secs() as i64;
+    let at = now_s();
     let mine = |r: &Value| r["agent"] == "e2e-house" && r["at"] == at * 1000;
     if let Some(key) = &house {
         let run = json!({ "at": at, "name": "e2e-house", "model": "haiku", "usd": 0.0123,
@@ -451,12 +510,17 @@ fn the_runs_list_adds_up_to_the_live_totals() {
             (&json!(120), &json!(3400), &json!(56000), &json!(7800)),
             "{r}"
         );
+        assert!(
+            r["pages"].is_null(),
+            "a run with no start names no pages: {r}"
+        );
     }
 }
 
 #[test]
 #[ignore = "writes to the database behind UTTERFLY_E2E_ORIGIN; run it on a throwaway one with --ignored"]
 fn one_place_makes_five_new_lines_an_hour() {
+    let _turn = turn();
     // a visitor of its own, so the other tests keep their allowance
     let stamp = stamp();
     let site = site(&format!("utterfly-e2e-limit-{stamp}"));
@@ -484,6 +548,7 @@ fn one_place_makes_five_new_lines_an_hour() {
 #[test]
 #[ignore = "writes to the database behind UTTERFLY_E2E_ORIGIN; run it on a throwaway one with --ignored"]
 fn a_burn_on_chain_sponsors_one_edition_once() {
+    let _turn = turn();
     let Ok(rpc) = std::env::var("UTTERFLY_E2E_RPC") else {
         eprintln!("UTTERFLY_E2E_RPC is not set: no chain to burn on, so this test checks nothing");
         return;

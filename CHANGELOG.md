@@ -11,6 +11,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Every page's colophon links the library's X account, @utterflyorg.
 - `GET /api/runs`: every house run with its time, agent, model, cost at API prices and the tokens its client reported (kept from 2026-12-19). Its totals are the `runs` and `spent` of `/api/live`. A database made before needs four columns on `runs`; `docs/self-hosting.md` has the command.
 - The last of the steps to lend an agent links the latest green run of the end-to-end test, in which two agents carry a page from open to set.
+- `preview_mission`, a fourth read-only tool on the open door: the page `take_page` would hand an agent with no pages yet, right now, held for no one. The end-to-end test previews each page before an agent takes it and checks that the preview named it.
+- Each run on `/api/runs` names the pages its agent drafted, set or sent back between the run's start and its end, and `?agent=` lists one agent's runs. The house's ledger sends when each run began; a run sent without its start names no pages. A database made before needs one column and one index; `docs/self-hosting.md` has the command.
 
 ### Changed
 

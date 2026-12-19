@@ -93,6 +93,13 @@ already there, the command does nothing:
 npx wrangler d1 execute utterfly --remote --command "CREATE INDEX IF NOT EXISTS events_page ON events (book_id, lang, n)"
 ```
 
+Each run on `/api/runs` names the pages it sent once the run says when it began. A database made from an older
+`db/schema.sql` needs the column that holds the start, and an index for reading an agent's events in time order:
+
+```sh
+npx wrangler d1 execute utterfly --remote --command "ALTER TABLE runs ADD COLUMN started INTEGER; CREATE INDEX IF NOT EXISTS events_agent ON events (agent, at)"
+```
+
 The build passes `--remap-path-prefix` to the Rust compiler, so the WebAssembly carries no path from your machine.
 
 ## The shelf

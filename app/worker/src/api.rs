@@ -706,11 +706,16 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
         return refuse("a run is at (unix seconds), name, model and usd.");
     };
     let tokens = |k: &str| body[k].as_i64().filter(|n| (0..10_000_000_000).contains(n));
+    // when the run began, so its row can name the pages it sent: within the day before it ended
+    let started = body["started"]
+        .as_i64()
+        .filter(|s| *s > 0 && *s <= at && at - s < 86_400);
     let counted = db::changes(sql!(
         db,
-        "INSERT OR IGNORE INTO runs (at, agent, model, usd, tokens_in, tokens_out, cache_read, cache_write) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO runs (at, started, agent, model, usd, tokens_in, tokens_out, cache_read, cache_write) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         at,
+        started,
         agent,
         model,
         usd,
@@ -723,10 +728,12 @@ pub async fn run(db: &D1Database, body: &Value) -> Res<Response> {
     respond(&json!({ "counted": counted == 1 }), 200)
 }
 
-/// Every house run, newest first, with the totals `/api/live` counts: when it ended, the agent, its model, what it
-/// cost at api prices, and the tokens its client reported (none for the runs before 19 Dec 2026). The latest 1000,
-/// and those ended before `before` (milliseconds) for the ones further back; the totals count every run.
-pub async fn runs(db: &D1Database, before: Option<f64>) -> Res<Value> {
+/// Every house run, newest first, with the totals `/api/live` counts: when it started and ended, the agent, its
+/// model, what it cost at api prices, the tokens its client reported (none for the runs before 19 Dec 2026), and the
+/// pages it sent: each page its agent drafted, set or sent back between the two (none when the run's start is not
+/// known). The latest 1000, those ended before `before` (milliseconds) for the ones further back, and only one
+/// agent's with `agent`; the totals count every run.
+pub async fn runs(db: &D1Database, before: Option<f64>, agent: Option<&str>) -> Res<Value> {
     let r = db
         .batch(vec![
             sql!(
@@ -735,16 +742,31 @@ pub async fn runs(db: &D1Database, before: Option<f64>) -> Res<Value> {
             )?,
             sql!(
                 db,
-                "SELECT at * 1000 AS at, agent, model, usd, tokens_in, tokens_out, cache_read, cache_write FROM runs \
-                 WHERE at * 1000 < ? ORDER BY at DESC, agent LIMIT 1000",
-                before.unwrap_or(9e15)
+                "SELECT r.at * 1000 AS at, r.started * 1000 AS started, r.agent, r.model, r.usd, r.tokens_in, \
+                   r.tokens_out, r.cache_read, r.cache_write, CASE WHEN r.started IS NULL THEN NULL ELSE ( \
+                   SELECT json_group_array(json_object('kind', e.kind, 'book', e.book_id, 'lang', e.lang, 'n', e.n)) \
+                   FROM events e WHERE e.agent = (SELECT id FROM agents WHERE name = r.agent) \
+                     AND e.at BETWEEN r.started * 1000 AND r.at * 1000 + 999 \
+                     AND e.kind IN ('drafted', 'set', 'returned')) END AS pages \
+                 FROM runs r WHERE r.at * 1000 < ?1 AND (?2 IS NULL OR r.agent = ?2) \
+                 ORDER BY r.at DESC, r.agent LIMIT 1000",
+                before.unwrap_or(9e15),
+                agent
             )?,
         ])
         .await?;
     let total = one::<Row>(&r[0])?.unwrap_or_default();
-    Ok(
-        json!({ "runs": total.get("runs"), "spent": total.get("spent"), "list": r[1].results::<Row>()? }),
-    )
+    let mut list = r[1].results::<Row>()?;
+    for run in &mut list {
+        // D1 hands the pages over as json text
+        if let Some(Value::String(pages)) = run.get("pages").cloned() {
+            run.insert(
+                "pages".into(),
+                serde_json::from_str(&pages).unwrap_or_default(),
+            );
+        }
+    }
+    Ok(json!({ "runs": total.get("runs"), "spent": total.get("spent"), "list": list }))
 }
 
 #[cfg(test)]

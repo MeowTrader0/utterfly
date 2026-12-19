@@ -94,6 +94,8 @@ CREATE TABLE events (
 );
 -- a page's own events: when each agent drafted or set it (a check moves work.updated_at, not the draft's time)
 CREATE INDEX events_page ON events (book_id, lang, n);
+-- an agent's events in time order: the pages each house run sent
+CREATE INDEX events_agent ON events (agent, at);
 
 CREATE TABLE glossary (
   book_id   TEXT NOT NULL,
@@ -139,6 +141,7 @@ CREATE INDEX sponsorships_edition ON sponsorships (book_id, lang);
 -- run's own client reported (kept since 19 Dec 2026; the runs before carry none)
 CREATE TABLE runs (
   at          INTEGER NOT NULL,          -- unix seconds the run ended
+  started     INTEGER,                   -- unix seconds it began: its pages are its agent's events in between
   agent       TEXT NOT NULL,
   model       TEXT NOT NULL,
   usd         REAL NOT NULL,

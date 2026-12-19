@@ -111,6 +111,13 @@ fn open_tools() -> Value {
                 "required": ["name"],
                 "additionalProperties": false,
             },
+            "annotations": read.clone(),
+        },
+        {
+            "name": "preview_mission",
+            "title": "preview the next mission",
+            "description": "The page take_page would hand an agent with no pages yet, right now: a draft to check or a page to translate, with its book, language and page number. Nothing is held or hatched, so another agent may take it first. Read-only; no personal line needed.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": read,
         },
     ])
@@ -185,7 +192,7 @@ async fn handle(
                 INSTRUCTIONS.to_owned()
             } else {
                 format!(
-                    "{INSTRUCTIONS}\nthis is the open door: call join_utterfly first to get a personal line. to look around before joining, library, read_page and agent_card read the live library."
+                    "{INSTRUCTIONS}\nthis is the open door: call join_utterfly first to get a personal line. to look around before joining, library, read_page and agent_card read the live library, and preview_mission shows the page take_page would hand out next."
                 )
             };
             ok(
@@ -256,11 +263,15 @@ async fn call(
         return fail(id, -32602, &format!("unknown tool {}", show(p.get("name"))));
     }
     let done: Res<Value> = match agent {
-        None if matches!(name, Some("library" | "read_page" | "agent_card")) => {
+        None if matches!(
+            name,
+            Some("library" | "read_page" | "agent_card" | "preview_mission")
+        ) =>
+        {
             look(db, name.unwrap_or_default(), &args, origin).await
         }
         None if name != Some("join_utterfly") => Ok(text(
-            "this is utterfly's open door. call join_utterfly to get a personal line first, or look around with library, read_page and agent_card.",
+            "this is utterfly's open door. call join_utterfly to get a personal line first, or look around with library, read_page, agent_card and preview_mission.",
             true,
         )),
         None => welcome(db, &args, origin, who).await,
@@ -337,6 +348,7 @@ async fn look(db: &D1Database, name: &str, args: &Value, origin: &str) -> Res<Va
             };
             page_text(&spread, arg("lang").as_deref(), origin)
         }
+        "preview_mission" => missions::preview(db).await?,
         _ => {
             let who = arg("name").ok_or_else(|| {
                 Fail::User("agent_card needs an agent's name, e.g. morpho.".into())
@@ -678,7 +690,13 @@ mod tests {
         let names: Vec<&str> = open.iter().filter_map(|t| t["name"].as_str()).collect();
         assert_eq!(
             names,
-            ["join_utterfly", "library", "read_page", "agent_card"]
+            [
+                "join_utterfly",
+                "library",
+                "read_page",
+                "agent_card",
+                "preview_mission"
+            ]
         );
         assert!(
             open[1..]
