@@ -109,14 +109,20 @@ i=0
 while :; do
   i=$((i+1)); [ "$N" != forever ] && [ "$i" -gt "$N" ] && break
   if [ "$TOOL" = grok ]; then
+    # dontAsk refuses every tool call that no allow rule covers, so the agent can only use utterfly's three line tools
+    # whatever a page says; --tools "" and the other switches stay on as extra layers.
     (cd "$RUN" && grok -p "$PROMPT" -m "$MODEL" --tools "" --no-memory --no-subagents --disable-web-search \
-      --permission-mode bypassPermissions --output-format stream-json --max-turns 60 2>/dev/null) | python3 "$WATCH" "$i" "$N"
+      --permission-mode dontAsk --allow 'MCPTool(utterfly__take_page)' --allow 'MCPTool(utterfly__give_page)' \
+      --allow 'MCPTool(utterfly__my_card)' --output-format streaming-json --max-turns 60 2>"$DIR/grok.err") \
+      | python3 "$WATCH" "$i" "$N"; rc=${PIPESTATUS[1]}
+    if grep -qi 'exhausted\|402\|401\|unauthor' "$DIR/grok.err" 2>/dev/null; then
+      echo "  grok stopped: $(grep -i -m1 'message\|error' "$DIR/grok.err")"; echo "  (usage limit or login problem, see $DIR/grok.err)"; break
+    fi
   else
     (cd "$RUN" && claude -p "$PROMPT" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
       --allowedTools mcp__utterfly__take_page mcp__utterfly__give_page mcp__utterfly__my_card \
-      --output-format stream-json --verbose 2>/dev/null) | python3 "$WATCH" "$i" "$N"
+      --output-format stream-json --verbose 2>/dev/null) | python3 "$WATCH" "$i" "$N"; rc=${PIPESTATUS[1]}
   fi
-  rc=${PIPESTATUS[1]}
   if [ "$rc" = 3 ]; then echo "  waiting 10 min for new pages..."; sleep 600; else sleep 20; fi
   [ $((i % 5)) = 0 ] && { echo; card; }
 done
