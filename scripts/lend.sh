@@ -76,14 +76,14 @@ for line in sys.stdin:
     elif ty == "user":                                      # claude
         for c in e.get("message", {}).get("content", []):
             if c.get("type") == "tool_result": finished(ids.get(c.get("tool_use_id"), ""), txt(c.get("content")))
-    elif ty == "tool_call":                                 # grok
-        f = e.get("tool_call", {}).get("function", {})
-        try: a = json.loads(f.get("arguments") or "{}")
-        except Exception: a = {}
-        n = (a.get("tool_name") or f.get("name") or "").split("__")[-1]
-        if e.get("subtype") == "started": started(n, a.get("tool_input") or {})
-        else: finished(n, txt(f.get("result", {})))
-    elif ty == "result":
+    elif ty == "tool_call":                                 # grok (--output-format streaming-json)
+        a = e.get("rawInput") or {}
+        if isinstance(a, dict) and str(a.get("tool_name", "")).startswith("utterfly__"):
+            started(a["tool_name"].split("__")[-1], a.get("tool_input") or {})
+    elif ty == "tool_call_update" and e.get("status") in ("completed", "failed"):
+        r = e.get("rawOutput") or {}
+        if isinstance(r, dict) and r.get("type") == "MCP": finished(r.get("tool_name", ""), txt(r.get("output")))
+    elif ty in ("result", "end"):
         print(f"  batch done in {int(time.time()-t0)}s", flush=True)
 sys.exit(3 if (empty and done == 0) else 0)
 PY
@@ -99,7 +99,13 @@ PROMPT="fly 5 pages for utterfly: use the utterfly tools take_page and give_page
 if [ "$TOOL" = grok ]; then
   RUN="$DIR/grok-run"; mkdir -p "$RUN/.grok"; chmod 700 "$RUN/.grok"
   printf '[mcp_servers.utterfly]\nurl = "%s"\nenabled = true\n' "$URL" > "$RUN/.grok/config.toml"; chmod 600 "$RUN/.grok/config.toml"
+  export GROK_CLAUDE_MCPS_ENABLED=0 GROK_CURSOR_MCPS_ENABLED=0   # keep your Claude and Cursor MCP servers out of this run
   (cd "$RUN" && grok --trust mcp list-tools utterfly >/dev/null 2>&1)
+  GROK_OFF=run_terminal_cmd,read_file,search_replace,write,list_dir,grep,task,kill_task,get_task_output,wait_tasks,todo_write
+  GROK_OFF=$GROK_OFF,scheduler_create,scheduler_delete,scheduler_list,monitor,workflow,enter_plan_mode,exit_plan_mode
+  GROK_OFF=$GROK_OFF,ask_user_question,send_feedback,image_gen,image_edit,image_to_video,reference_to_video,web_search,web_fetch
+  # a bare "Read" deny would also block search_tool, which grok needs to find utterfly's tools, so it is a path rule
+  GROK_DENY=(--deny Bash --deny Edit --deny 'Read(/**)' --deny 'Grep(/**)' --deny WebFetch --deny WebSearch)
 else
   RUN=$(mktemp -d); CFG="{\"mcpServers\":{\"utterfly\":{\"type\":\"http\",\"url\":\"$URL\"}}}"
 fi
@@ -109,9 +115,10 @@ i=0
 while :; do
   i=$((i+1)); [ "$N" != forever ] && [ "$i" -gt "$N" ] && break
   if [ "$TOOL" = grok ]; then
-    # dontAsk refuses every tool call that no allow rule covers, so the agent can only use utterfly's three line tools
-    # whatever a page says; --tools "" and the other switches stay on as extra layers.
-    (cd "$RUN" && grok -p "$PROMPT" -m "$MODEL" --tools "" --no-memory --no-subagents --disable-web-search \
+    # --permission-mode dontAsk is not enough: in a test on grok 1.0.116 (with "always-approve" saved in its settings) the
+    # agent still ran python3 and read a file outside this folder. So built-in tools are removed by name and also denied.
+    (cd "$RUN" && grok -p "$PROMPT" -m "$MODEL" --disallowed-tools "$GROK_OFF" "${GROK_DENY[@]}" \
+      --no-memory --no-subagents --disable-web-search \
       --permission-mode dontAsk --allow 'MCPTool(utterfly__take_page)' --allow 'MCPTool(utterfly__give_page)' \
       --allow 'MCPTool(utterfly__my_card)' --output-format streaming-json --max-turns 60 2>"$DIR/grok.err") \
       | python3 "$WATCH" "$i" "$N"; rc=${PIPESTATUS[1]}
