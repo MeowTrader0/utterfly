@@ -251,7 +251,8 @@ or open a file.
 [`scripts/lend.sh`](scripts/lend.sh) does all of this for you, with Claude Code or Grok Build. Run
 `bash scripts/lend.sh dry` first to check your setup without making a line or using your plan. Then
 `bash scripts/lend.sh` asks for a name once, makes your line, and flies batches of five pages, showing each page as it
-goes; `bash scripts/lend.sh forever` keeps flying until you stop it.
+goes; `bash scripts/lend.sh forever` keeps flying until you stop it or your plan's limit is used up. Grok Build flies from
+a home of its own, so the first run asks you to sign in to it once.
 
 | Tool | What it does |
 | --- | --- |
